@@ -8,6 +8,19 @@
 
 **Baseline:** `feat/a-contracts` at commit `a155705` (34 commits). Checkpoint tag `phase-1-foundation`; Phase 2 integration branch `feat/phase-2-runtime`.
 
+## 0. Approved execution amendments (normative)
+
+1. **Traceability:** every one of the 40 audit findings maps to a task, workstream, files, regression test, gate, and remediation evidence (§1.6). No finding may be omitted.
+2. **Vertical slice first:** after contracts and preflight, build one complete deterministic path (API → dispatch → agent → real Playwright → candidate → 2 verification replays → artifact storage → report → frontend) using real DB/Redis/browser/artifact storage and a recorded provider. It is not live discovery. Expand only after it works.
+3. **Durable orchestration:** dispatch records and outbox entries are transactional; at-least-once delivery; idempotent consumers; fenced ownership; bounded recovery; durable acknowledgements. Test crash windows between commit/publish/claim/inference/upload/terminal transition. No run may be stranded.
+4. **Browser security:** network-level isolation independent of Playwright interception; DNS rebinding, IPv4/IPv6, redirects, service workers, WebSockets; authenticated private CDP. Test isolation when interception fails. No fallback to FakeBrowserEngine in production.
+5. **Verification isolation:** independent contexts and server-side isolated state per attempt; no shared-reset corruption; reset credentials/manifests unreachable by discovery agents; deterministic nine-outcome matrix.
+6. **Gate order:** integrated security/reliability (including mandatory Docker boundary tests, no skips) passes before live inference. Thresholds must pass, not merely be evaluated. Failed qualification is recorded and preserved; requalification is a separately identified batch.
+7. **Infrastructure:** non-destructive preflight reports disk, Docker storage, RAM, CPU, ports, dependencies. 15 GB minimum, 30–50 GB preferred. No deletion of user files, databases, volumes, project images, or containers without explicit authorization; report cleanup candidates first. If disk prevents execution/testing, mark the task **BLOCKED**, not complete.
+8. **Live inference spend:** keep $2/run and $20/day. Compute the smoke reservation from the provider's actual pricing and maximum token exposure. $0.01 is provisional; report the required amount instead of bypassing enforcement. Never commit credentials or sensitive evidence.
+9. **Git/review:** continue on `feat/phase-2-runtime`; preserve `phase-1-foundation` and all Phase 1 commits; milestone branches; no merge/rewrite/force-push without approval. Do not fabricate subagent availability; if unavailable, execute inline with separated workstream ownership and obtain independent review via a separate session or human.
+10. **Evidence-driven completion:** each milestone reports implementation summary, changed files, commit hashes, actual commands/results, production evidence, findings resolved, review status, and blockers. Sanitize evidence. Unit tests alone never complete a task.
+
 ---
 
 ## 1. Repository audit findings
@@ -97,6 +110,51 @@
 | Artifact signing | yes (URL only) | no upload | partial |
 | Frontend API | fixture fallback | — | mocked |
 
+### 1.6 Traceability matrix — all 40 findings
+
+| ID | Task | WS | Files | Regression test | Gate | Evidence |
+|---|---|---|---|---|---|---|
+| C1 | P2-1.1, P2-1.5 | E | `browser/engine.py`, `playwright_context.py` | `test_playwright_engine.py`, `test_browser_boundary.py` | G3, G4 | Engine E2E log + container boundary output |
+| C2 | P2-2.6 | D | `agent/worker.py` | `test_worker_consumes_jobs.py` | G3 | Worker consumes dispatched job |
+| C3 | P2-3.1 | C | `orchestrator/dispatcher.py` | `test_dispatcher.py` | G3 | Run claimed and transitioned |
+| C4 | P2-2.1 | D | `runtime/context.py` | `test_agent_context.py` | G3 | Real context drives run |
+| C5 | P2-3.3 | F | `verifier/worker.py` | `test_verifier_worker.py` | G3 | Two attempts persisted |
+| C6 | P2-2.4, P2-3.3 | D/F | `runtime/artifacts.py`, DB writers | `test_persistence.py` | G3 | Row counts per phase |
+| C7 | P2-5.1–5.4 | H | `apps/web/**` | live E2E specs | G5 | Browser run against live API |
+| C8 | P2-4.1 | G | `demo-booking/**` | 15 defect + clean tests | G3, G7 | Defect test output |
+| C9 | P2-0.6 | B | `routes/auth.py` | `test_auth_verify.py` | G2, G4 | `/auth/verify` 200/401 |
+| C10 | P2-3.5 | B/C | `artifacts/storage.py`, content route | `test_artifact_content.py` | G3 | Signed fetch + 410 |
+| H1 | P2-2.1, P2-3.2 | C/D | context, supervisor | `test_budget_enforcement.py`, `test_cancellation.py` | G3, G4 | Budget/lease/cancel logs |
+| H2 | P2-1.2, P2-1.4 | E | engine, tools | `test_engine_network_policy.py`, `test_tool_policy.py` | G3, G4 | Denied action evidence |
+| H3 | P2-3.4 | C | `orchestrator/finalizer.py` | `test_finalizer.py` | G3 | Immutable report row |
+| H4 | P2-5.2 | H | progress route/page | `test_progress.spec.ts` | G5 | Live progress screenshot |
+| H5 | P2-0.7 | B | `scripts/seed.py` | `test_seed.py` | G2 | Seeded target/project |
+| H6 | P2-6.2 | I | `benchmarks/*` | qualification evidence | G7 | Batch report |
+| H7 | P2-VS.1, P2-6.3 | all | E2E suites | `test_vertical_slice.py` | G3, G4 | Real-path test output |
+| H8 | P2-0.3, P2-6.3 | I | preflight, compose | `test_compose_boot.py` | G2 | Preflight + boot output |
+| H9 | P2-0.8 | B | rate-limit middleware | `test_rate_limit.py` | G4 | 429 evidence |
+| H10 | P2-2.1, P2-3.2 | C/D | cancellation poll | `test_cancellation.py` | G3 | Cancelled run evidence |
+| H11 | P2-2.1 | D | heartbeat | `test_heartbeat.py` | G3 | Lease renewal rows |
+| H12 | P2-2.4 | D | findings merge | `test_finding_merge.py` | G3 | Merged evidence rows |
+| H13 | P2-0.9 | I | logging middleware | `test_logging.py` | G4 | Correlation id in logs |
+| H14 | P2-0.10 | I | Dockerfiles, compose, CI | `test_pinned_images.py` | G2 | Digest/pin output |
+| H15 | P2-0.11 | I | `infrastructure/backup/*` | `test_backup_restore.py` | G11 | Restore evidence |
+| H16 | P2-5.1 | H | generated client | `tsc`, live E2E | G5 | Generated client diff |
+| M1 | P2-0.5 | A/C | shared messaging package | `test_shared_outbox.py` | G1 | Import path evidence |
+| M2 | P2-0.5 | A/C | shared fencing package | `test_shared_leases.py` | G1 | Import path evidence |
+| M3 | P2-0.6 | B | auth verify + revoke | `test_session_revoke.py` | G4 | Revoked session 401 |
+| M4 | P2-3.4 | B/C | report export routes | `test_report_export.py` | G5 | JSON/Markdown export |
+| M5 | P2-4.2 | G | reset isolation | `test_benchmark_isolation.py` | G4 | Agent denied reset |
+| M6 | P2-4.2 | G | manifest isolation | `test_benchmark_isolation.py` | G4 | Manifest unreachable |
+| M7 | P2-3.2 | C | transitions | `test_transitions.py` | G3 | Transition audit rows |
+| M8 | P2-0.12 | I | worker health | `test_worker_health.py` | G2 | `/health` 200 |
+| M9 | P2-0.13 | G/I | retention test | `test_benchmark_immutability.py` | G7 | Frozen result survives expiry |
+| M10 | P2-0.8 | B | admission tests | `test_admission.py` | G4 | Limit rejection evidence |
+| M11 | P2-5.1 | B/H | OpenAPI export | `test_openapi.py` | G5 | Schema artifact |
+| M12 | P2-VS.1 | all | E2E | `test_vertical_slice.py` | G3 | Real-path evidence |
+| M13 | P2-6.1 | I | live smoke | `tests/live/test_provider_smoke.py` | G6 | Usage + cost record |
+| M14 | P2-6.2 | I | qualification report | `docs/qualification/*` | G7–G9 | Metrics report |
+
 ---
 
 ## 2. Infrastructure prerequisites
@@ -105,13 +163,16 @@
 
 | Resource | Minimum | Recommended | Notes |
 |---|---|---|---|---|
-| Free disk | 15 GB | **25 GB** | Browser image ~3.3 GB, build cache ~3 GB, node_modules/pnpm ~2 GB, DB/Redis/MinIO ~1 GB, artifacts/benchmarks 2–5 GB, 10 GB headroom |
+| Free disk | 15 GB | **30–50 GB** | Browser image ~3.3 GB, build cache ~3 GB, node_modules/pnpm ~2 GB, DB/Redis/MinIO ~1 GB, artifacts/benchmarks 2–5 GB, plus working headroom |
 | RAM | 8 GB | 16 GB | Browser + Next.js + Postgres + MinIO |
 | CPU | 4 cores | 8 cores | Two concurrent agents + browser |
 | Network | Provider API + demo app egress | — | Egress proxy allowlist |
 | Ports | 80/443, 5432, 6379/6379, 9000/9001 | — | Compose internal |
 
-Current host: **271 MB free** — insufficient. Planning and inspection can proceed; execution cannot.
+Current host: **~271 MB free** — insufficient. Preflight must report host disk, Docker storage
+capacity, RAM, CPU, required ports, and dependency readiness. Planning, source inspection, and
+lightweight tasks may proceed; any task that cannot be executed or tested is marked **BLOCKED**,
+never complete.
 
 ### 2.2 Safe cleanup (requires user authorization for anything beyond caches)
 
@@ -264,7 +325,82 @@ reset controls, and scoring must not be reachable from agent contexts.
 - [ ] Test asserts preflight fails below 15 GB and reports each required image/service.
 - [ ] Implement checks (disk, Docker, Node, Python, ports, image presence).
 - [ ] Document cleanup and non-destructive rules.
+- [ ] Report disk, Docker storage, RAM, CPU, ports, and dependency readiness.
+- [ ] Mark heavy tasks **BLOCKED** when disk is below 15 GB.
 - [ ] Commit `feat(ops): add infrastructure preflight`.
+
+#### Task P2-0.4: Traceability matrix
+**Owner:** WS-A
+**Files:** `docs/audits/2026-12-13-traceability.md`
+- [ ] Encode §1.6 as a checked-in matrix.
+- [ ] Test: every audit ID appears exactly once and maps to an existing task.
+- [ ] Commit.
+
+#### Task P2-0.5: Shared messaging and fencing utilities
+**Owner:** WS-A/WS-C
+**Files:** `packages/runtime/outbox.py`, `packages/runtime/leases.py`, `packages/runtime/consumer.py`, tests.
+- [ ] Failing test: API and orchestrator import the shared outbox; agent and orchestrator import the shared lease/fencing helpers.
+- [ ] Move modules; update imports; no duplicate implementations.
+- [ ] Commit.
+
+#### Task P2-0.6: Auth verification and session revocation
+**Owner:** WS-B
+**Files:** `services/api/routes/auth.py`, tests.
+- [ ] Failing test: `/auth/verify` returns 200 for a valid session and 401 otherwise.
+- [ ] Failing test: administrative revocation invalidates the session on the next request.
+- [ ] Implement both; wire Caddy `forward_auth`.
+- [ ] Commit.
+
+#### Task P2-0.7: Authorized target and seed provisioning
+**Owner:** WS-B
+**Files:** `scripts/seed.py`, `services/api/services/targets.py`, tests.
+- [ ] Failing test: seeding creates a project, user, authorized target, and demo credentials idempotently.
+- [ ] Implement CLI; document usage.
+- [ ] Commit.
+
+#### Task P2-0.8: API rate limiting and admission control
+**Owner:** WS-B
+**Files:** `services/api/middleware/limits.py`, `services/api/services/runs.py`, tests.
+- [ ] Failing test: requests over the configured rate return 429.
+- [ ] Failing test: run creation is rejected when the daily budget is exhausted or concurrency exceeds the limit.
+- [ ] Implement; record rejection reason.
+- [ ] Commit.
+
+#### Task P2-0.9: Structured logging and correlation IDs
+**Owner:** WS-I
+**Files:** `services/api/middleware/logging.py`, `services/orchestrator/logging.py`, `services/agent/logging.py`, tests.
+- [ ] Failing test: every log line is JSON and carries `run_id`/`attempt_id`/`agent_id` when in scope.
+- [ ] Failing test: log scrubber removes provider keys and session cookies.
+- [ ] Implement middleware/context propagation.
+- [ ] Commit.
+
+#### Task P2-0.10: Pinned images and frozen lockfiles
+**Owner:** WS-I
+**Files:** `infrastructure/docker/*.Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`
+- [ ] Failing test: every production image is pinned by digest or immutable tag; no `latest`.
+- [ ] Failing test: Docker builds use `--frozen-lockfile`.
+- [ ] Implement pins; update CI.
+- [ ] Commit.
+
+#### Task P2-0.11: Backup and restore
+**Owner:** WS-I
+**Files:** `infrastructure/backup/backup.sh`, `restore.sh`, `docs/operations/backup.md`, tests.
+- [ ] Failing test: backup then restore into a scratch database reproduces row counts.
+- [ ] Implement scripts with non-destructive targets.
+- [ ] Commit.
+
+#### Task P2-0.12: Worker health and readiness
+**Owner:** WS-I
+**Files:** `services/orchestrator/health.py`, `services/agent/health.py`, `docker-compose.yml`, tests.
+- [ ] Failing test: worker `/health` and `/ready` reflect queue/database state.
+- [ ] Implement and add Compose healthchecks.
+- [ ] Commit.
+
+#### Task P2-0.13: Benchmark immutability under retention
+**Owner:** WS-G/WS-I
+**Files:** `tests/ops/test_benchmark_immutability.py`
+- [ ] Failing test: expired artifacts and 180-day retention never mutate a stored benchmark result.
+- [ ] Implement any missing guard; commit.
 
 ---
 
@@ -307,6 +443,15 @@ reset controls, and scoring must not be reachable from agent contexts.
 - [ ] Remove the skip: a missing image or failed test is a release failure.
 - [ ] Commit.
 
+#### Task P2-1.6: Network isolation independent of interception
+**Owner:** WS-E
+**Files:** `infrastructure/docker/browser.Dockerfile`, `infrastructure/docker/browser-entrypoint.sh`, `docker-compose.yml`, `tests/security/test_network_isolation.py`
+- [ ] Failing test: with Playwright interception disabled, the browser still cannot reach `api`, `postgres`, `redis`, MinIO admin, metadata, or the internet except the allowlisted demo origin.
+- [ ] Failing test: service workers and WebSockets outside the allowlist are blocked.
+- [ ] Failing test: CDP is authenticated and unreachable from other containers.
+- [ ] Implement egress proxy/network policy and CDP token.
+- [ ] Commit.
+
 ---
 
 ### Milestone P2-2 — Inference-driven agents (WS-D)
@@ -342,7 +487,16 @@ reset controls, and scoring must not be reachable from agent contexts.
 #### Task P2-2.5: Deterministic and live agent tests
 **Files:** `services/agent/tests/test_explorer.py`, `test_functional.py`, `tests/live/test_provider_smoke.py`
 - [ ] Recorded-provider tests cover both roles deterministically.
-- [ ] A gated live smoke test makes one real provider call with a $0.01 budget and records usage.
+- [ ] A gated live smoke test computes its reservation from actual pricing and maximum token exposure; report the required amount if $0.01 is insufficient.
+- [ ] Commit.
+
+#### Task P2-2.6: Production agent worker entrypoint
+**Owner:** WS-D
+**Files:** `services/agent/worker.py`, `services/agent/tests/test_worker_consumes_jobs.py`
+- [ ] Failing test: the worker consumes a real dispatched job from Redis, claims its lease, runs the assigned role, and acknowledges durably.
+- [ ] Failing test: duplicate delivery does not start a second execution.
+- [ ] Failing test: a crash after claim and before ack leaves the job recoverable after lease expiry.
+- [ ] Implement the consumer loop; no `sleep` placeholder remains.
 - [ ] Commit.
 
 ---
@@ -382,6 +536,45 @@ reset controls, and scoring must not be reachable from agent contexts.
 - [ ] Failing test: uploaded artifact is retrievable only with a valid unexpired signature; withheld artifacts return 410.
 - [ ] Implement MinIO upload/download, content route, retention.
 - [ ] Commit.
+
+#### Task P2-3.6: Crash-window durability tests
+**Owner:** WS-C
+**Files:** `tests/reliability/test_crash_windows.py`, `services/orchestrator/recovery.py`
+- [ ] Failing tests inject failure between: DB commit and outbox publish; publish and claim; claim and inference; inference and artifact upload; artifact upload and terminal transition.
+- [ ] Failing test: after each crash, a recovery pass resumes or safely terminates the run; no run remains permanently stranded.
+- [ ] Implement durable acknowledgement and recovery sweeps.
+- [ ] Commit.
+
+#### Task P2-3.7: Verification state isolation
+**Owner:** WS-F
+**Files:** `services/agent/verifier/worker.py`, `apps/demo-booking/app/__test__/reset/route.ts`, `tests/reliability/test_verification_isolation.py`
+- [ ] Failing test: concurrent verification attempts use separate contexts and isolated server-side state; neither sees the other's mutations.
+- [ ] Failing test: a discovery agent cannot obtain the reset token or reset state.
+- [ ] Implement per-attempt state namespace/reset token scoping.
+- [ ] Commit.
+
+---
+
+### Milestone P2-VS — Deterministic operational vertical slice (all workstreams)
+
+This milestone is the first proof that the product is operational. It uses the real database, Redis,
+browser engine, and artifact storage with a recorded inference provider. It is **not** live
+discovery and must not be presented as such.
+
+#### Task P2-VS.1: End-to-end deterministic slice
+**Files:** `tests/e2e/test_vertical_slice.py`, minimal wiring in `services/api`, `services/orchestrator`, `services/agent`, `apps/web`.
+- [ ] Failing test: create a run via the API; outbox row and dispatch job commit atomically.
+- [ ] Failing test: dispatcher claims the run, the agent worker consumes the job, and the real Playwright engine navigates the demo app.
+- [ ] Failing test: one candidate finding is persisted with an assertion and trace.
+- [ ] Failing test: exactly two verification attempts run in isolated contexts and persist `verification_attempts`.
+- [ ] Failing test: evidence is uploaded to artifact storage and linked to the finding.
+- [ ] Failing test: report finalization writes one immutable snapshot.
+- [ ] Failing test: the frontend displays the run, candidate, verification status, and evidence from the live API.
+- [ ] Implement only the minimum needed to pass; no fallback to `FakeBrowserEngine`.
+- [ ] Record evidence under `docs/qualification/gates/G3.md`.
+- [ ] Commit `feat: add deterministic operational vertical slice`.
+
+Only after this task passes may the remaining tools, defects, and frontend coverage be expanded.
 
 ---
 
@@ -457,18 +650,31 @@ reset controls, and scoring must not be reachable from agent contexts.
 ## 5. Dependency ordering and parallel work
 
 ```
-P2-0 (contracts/preflight)
-  ├── P2-1 browser engine ──┬── P2-2 agents ──┐
-  │                         │                 ├── P2-3 orchestration ── P2-4 demo defects ── P2-5 frontend ── P2-6 qualification
-  │                         └── P2-3 verifier ┘
-  └── P2-4 demo defects (can start in parallel with P2-1)
+P2-0 (contracts, shared utilities, preflight)
+  ├── P2-1 minimal engine (1.1–1.4)
+  ├── P2-2 minimal agents (2.1–2.4)
+  ├── P2-3 minimal dispatch/verify/finalize/storage (3.1, 3.3–3.5)
+  └── P2-5 minimal frontend (5.1–5.3)
+                     │
+                     ▼
+              P2-VS.1 vertical slice  ← first operational proof
+                     │
+        ┌────────────┼─────────────┬──────────────┐
+        ▼            ▼             ▼              ▼
+   P2-1.5/1.6   P2-2.2/2.3/2.5  P2-3.2/3.6/3.7  P2-4 defects + isolation
+        └────────────┴─────────────┴──────────────┘
+                     │
+                     ▼
+              P2-5 full live coverage
+                     │
+                     ▼
+              P2-6 qualification (strictly sequential)
 ```
 
-- P2-1 and P2-4 can run in parallel.
-- P2-2 depends on P2-1.1–P2-1.4.
-- P2-3 depends on P2-2 and P2-3.3 depends on P2-1.
-- P2-5 depends on P2-3 endpoints.
-- P2-6 is strictly last and sequential.
+- P2-0 is first; P2-0.2 and P2-0.3 gate all runtime work.
+- The minimal path for P2-VS.1 may be built in parallel across workstreams.
+- P2-VS.1 must pass before expanding tools, agent capabilities, defects, or frontend coverage.
+- P2-6 is strictly last; gates G4–G6 must pass before live qualification begins.
 
 ## 6. Ownership
 
@@ -478,6 +684,7 @@ P2-0 (contracts/preflight)
 | P2-1 | WS-E |
 | P2-2 | WS-D |
 | P2-3 | WS-C |
+| P2-VS | all workstreams (lead: WS-C) |
 | P2-4 | WS-G |
 | P2-5 | WS-H |
 | P2-6 | WS-I + independent reviewer |
@@ -497,15 +704,22 @@ P2-0 (contracts/preflight)
 | G0 | Repository audit complete and committed |
 | G1 | All critical runtime gaps resolved |
 | G2 | Full Compose stack boots; `/ready` 200 |
-| G3 | Deterministic end-to-end run through the real browser engine |
-| G4 | Genuine live inference smoke test passes |
-| G5 | Integrated security + reliability suites pass, including Docker boundary tests (no skips) |
-| G6 | Frontend validated against the live backend |
+| G3 | Deterministic vertical slice: API → dispatch → agent → real browser → candidate → 2 replays → evidence → report → frontend |
+| G4 | Integrated security + reliability suites pass, including mandatory Docker boundary tests; **no skips** |
+| G5 | Frontend validated against the live backend |
+| G6 | Genuine live inference smoke test passes (security gates already green) |
 | G7 | Predetermined batch of ≥3 live runs per environment |
 | G8 | Independent adjudication complete |
-| G9 | All approved benchmark thresholds evaluated |
+| G9 | All approved benchmark acceptance thresholds **pass** |
 | G10 | Genuine 2–3 minute demo recorded |
 | G11 | Deployment readiness independently reviewed |
+
+**Qualification failure handling:** if G7–G9 fail, record the failure with the batch id and root
+cause, preserve the original batch unchanged, and start a separately identified requalification
+batch. Never edit or discard the failed batch.
+
+**Security-before-live:** G4 must pass before G6 is attempted. A skipped mandatory security test is
+a failed gate.
 
 ### 8.1 Gate evidence format
 
@@ -520,10 +734,28 @@ Each gate writes one file under `docs/qualification/gates/<gate>.md` containing:
 
 A gate with a skipped mandatory test is recorded as **FAILED**, not passed.
 
+### 8.2 Milestone evidence template
+
+Every milestone report must include:
+
+- implementation summary;
+- changed files;
+- commit hashes;
+- exact test commands and results;
+- production execution evidence (run ids, logs, artifact links);
+- audit findings resolved;
+- independent review status;
+- remaining blockers.
+
+Evidence must be sanitized before commit: no provider credentials, session cookies, authorization
+headers, or sensitive screenshots.
+
 ## 9. Risks and assumptions
 
 - **Disk:** execution is blocked below 15 GB free; 25 GB recommended.
-- **Provider cost:** live qualification is bounded by $2/run and $20/day defaults.
+- **Provider cost:** live qualification is bounded by $2/run and $20/day defaults. The smoke
+  reservation is computed from actual pricing and maximum token exposure; $0.01 is provisional and
+  must be reported as insufficient rather than bypassed.
 - **Determinism:** the demo app must reset to a known seed before each verification attempt.
 - **Isolation:** the browser container must reach only the demo app and allowlisted origins.
 - **Independence:** if subagent review is unavailable, a separate session or human reviewer is required; no fabricated review results.
