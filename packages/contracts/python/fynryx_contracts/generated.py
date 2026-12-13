@@ -240,3 +240,75 @@ class DailySpend(BaseModel):
     spent_units: conint(ge=0)
     reserved_units: conint(ge=0)
     limit_units: conint(ge=0)
+
+
+class Kind1(StrEnum):
+    RUN_STATE = 'RUN_STATE'
+    AGENT_ACTION = 'AGENT_ACTION'
+    JOURNEY = 'JOURNEY'
+    CANDIDATE = 'CANDIDATE'
+    VERIFICATION = 'VERIFICATION'
+    ARTIFACT = 'ARTIFACT'
+    TERMINATION = 'TERMINATION'
+
+
+class AgentEvent(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: str
+    seq: conint(ge=0)
+    kind: Kind1
+    payload: dict[str, Any]
+    at: str
+
+
+class Role(StrEnum):
+    EXPLORER = 'EXPLORER'
+    FUNCTIONAL = 'FUNCTIONAL'
+    VERIFIER = 'VERIFIER'
+
+
+class RunJob(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: str
+    role: Role
+    attempt_id: str
+    kind: str
+    payload: dict[str, Any]
+
+
+class ArtifactUpload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: str
+    kind: str
+    content_type: str
+    storage_key: str
+    sha256: str
+    size: conint(ge=0)
+
+
+class RunProgress(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: str
+    state: str
+    agents: list[dict[str, Any]]
+    journeys_count: conint(ge=0)
+    candidates_count: conint(ge=0)
+    confirmed_count: conint(ge=0)
+    termination_reason: str | None
+
+
+class VerificationJob(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: str
+    finding_id: str
+    attempt_limit: conint(ge=1) | None = 2

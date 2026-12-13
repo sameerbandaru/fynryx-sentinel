@@ -234,3 +234,65 @@ export interface DailySpend {
   reserved_units: number;
   limit_units: number;
 }
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "AgentEvent".
+ */
+export interface AgentEvent {
+  run_id: string;
+  seq: number;
+  kind: "RUN_STATE" | "AGENT_ACTION" | "JOURNEY" | "CANDIDATE" | "VERIFICATION" | "ARTIFACT" | "TERMINATION";
+  payload: {
+    [k: string]: unknown;
+  };
+  at: string;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "RunJob".
+ */
+export interface RunJob {
+  run_id: string;
+  role: "EXPLORER" | "FUNCTIONAL" | "VERIFIER";
+  attempt_id: string;
+  kind: string;
+  payload: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ArtifactUpload".
+ */
+export interface ArtifactUpload {
+  run_id: string;
+  kind: string;
+  content_type: string;
+  storage_key: string;
+  sha256: string;
+  size: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "RunProgress".
+ */
+export interface RunProgress {
+  run_id: string;
+  state: string;
+  agents: {
+    [k: string]: unknown;
+  }[];
+  journeys_count: number;
+  candidates_count: number;
+  confirmed_count: number;
+  termination_reason: string | null;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "VerificationJob".
+ */
+export interface VerificationJob {
+  run_id: string;
+  finding_id: string;
+  attempt_limit?: number;
+}

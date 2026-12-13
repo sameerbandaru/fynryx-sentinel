@@ -259,6 +259,75 @@
         "reserved_units": {"type": "integer", "minimum": 0},
         "limit_units": {"type": "integer", "minimum": 0}
       }
+    },
+    "AgentEvent": {
+      "title": "AgentEvent",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "seq", "kind", "payload", "at"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "seq": {"type": "integer", "minimum": 0},
+        "kind": {
+          "type": "string",
+          "enum": ["RUN_STATE", "AGENT_ACTION", "JOURNEY", "CANDIDATE", "VERIFICATION", "ARTIFACT", "TERMINATION"]
+        },
+        "payload": {"type": "object"},
+        "at": {"type": "string"}
+      }
+    },
+    "RunJob": {
+      "title": "RunJob",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "role", "attempt_id", "kind", "payload"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "role": {"type": "string", "enum": ["EXPLORER", "FUNCTIONAL", "VERIFIER"]},
+        "attempt_id": {"type": "string"},
+        "kind": {"type": "string"},
+        "payload": {"type": "object"}
+      }
+    },
+    "ArtifactUpload": {
+      "title": "ArtifactUpload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "kind", "content_type", "storage_key", "sha256", "size"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "kind": {"type": "string"},
+        "content_type": {"type": "string"},
+        "storage_key": {"type": "string"},
+        "sha256": {"type": "string"},
+        "size": {"type": "integer", "minimum": 0}
+      }
+    },
+    "RunProgress": {
+      "title": "RunProgress",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "state", "agents", "journeys_count", "candidates_count", "confirmed_count", "termination_reason"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "state": {"type": "string"},
+        "agents": {"type": "array", "items": {"type": "object"}},
+        "journeys_count": {"type": "integer", "minimum": 0},
+        "candidates_count": {"type": "integer", "minimum": 0},
+        "confirmed_count": {"type": "integer", "minimum": 0},
+        "termination_reason": {"type": ["string", "null"]}
+      }
+    },
+    "VerificationJob": {
+      "title": "VerificationJob",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "finding_id"],
+      "properties": {
+        "run_id": {"type": "string"},
+        "finding_id": {"type": "string"},
+        "attempt_limit": {"type": "integer", "minimum": 1, "default": 2}
+      }
     }
   }
 }
