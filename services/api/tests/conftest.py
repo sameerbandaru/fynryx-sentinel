@@ -106,6 +106,69 @@ def seeded_target(client, db):
     return SimpleNamespace(id=target_id, url="http://demo-booking/search")
 
 
+def _make_run(db):
+    project_id = db.scalar(
+        "insert into projects (id, name) values (gen_random_uuid(), 'default') returning id"
+    )
+    return db.scalar(
+        """insert into runs (id, project_id, target_url, objective, state, policy_snapshot)
+           values (gen_random_uuid(), :p, 'http://demo-booking', 'test', 'QUEUED', '{}'::jsonb)
+           returning id""",
+        {"p": project_id},
+    )
+
+
+@pytest.fixture
+def withheld_artifact(client, db):
+    run_id = _make_run(db)
+    artifact_id = db.scalar(
+        """insert into artifacts
+           (id, run_id, kind, content_type, storage_key, sha256, size,
+            redaction_status, policy_version)
+           values (gen_random_uuid(), :r, 'screenshot', 'image/png',
+                   'runs/withheld.png', 'abc', 1, 'WITHHELD', 'v1')
+           returning id""",
+        {"r": run_id},
+    )
+    db.commit()
+    return SimpleNamespace(id=artifact_id)
+
+
+@pytest.fixture
+def clean_artifact(client, db):
+    run_id = _make_run(db)
+    artifact_id = db.scalar(
+        """insert into artifacts
+           (id, run_id, kind, content_type, storage_key, sha256, size,
+            redaction_status, policy_version)
+           values (gen_random_uuid(), :r, 'screenshot', 'image/png',
+                   'runs/clean.png', 'abc', 1, 'CLEAN', 'v1')
+           returning id""",
+        {"r": run_id},
+    )
+    db.commit()
+    return SimpleNamespace(id=artifact_id)
+
+
+@pytest.fixture
+def confirmed_finding(client, db):
+    run_id = _make_run(db)
+    finding_id = db.scalar(
+        """insert into findings
+           (id, run_id, fingerprint, category, title, severity, confidence,
+            verification_status, evidence_completeness, release_eligible,
+            expected, actual, routes, elements, failure_signature)
+           values (gen_random_uuid(), :r, 'fp1', 'FUNCTIONAL', 'Total wrong',
+                   'high', 0.9, 'CONFIRMED', 'COMPLETE', true,
+                   'total is 120', 'total is 0', '["/checkout"]'::jsonb,
+                   '["#total"]'::jsonb, 'sig')
+           returning id""",
+        {"r": run_id},
+    )
+    db.commit()
+    return SimpleNamespace(id=finding_id)
+
+
 @pytest.fixture
 def expired_target(client, db):
     project_id = db.scalar(
