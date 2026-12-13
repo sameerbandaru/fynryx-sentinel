@@ -1,0 +1,9 @@
+sentinel.fynryx.com {
+	encode zstd gzip
+	forward_auth api:8000 {
+		uri /auth/verify
+		copy_headers X-User-Id
+	}
+	reverse_proxy /api/* api:8000
+	reverse_proxy web:3000
+}
