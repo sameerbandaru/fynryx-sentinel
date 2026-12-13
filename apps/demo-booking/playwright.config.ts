@@ -7,7 +7,7 @@ export default defineConfig({
     baseURL: "http://localhost:3001",
   },
   webServer: {
-    command: "npx next dev -p 3001",
+    command: "npx --no-install next dev -p 3001",
     url: "http://localhost:3001/search",
     reuseExistingServer: true,
     timeout: 120000,
