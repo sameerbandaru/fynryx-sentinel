@@ -74,6 +74,20 @@ completeness is calculated across **all successfully reproduced findings**, not 
 that already satisfy evidence requirements, so missing evidence cannot shrink its own
 denominator.
 
+**Metric populations are separate and explicit.** Reproduction success, evidence completeness,
+adjudication, and release eligibility are computed over distinct populations:
+
+- **Adjudication population:** every confirmed finding, **regardless of `release_eligible`**.
+  Adjudicated false positives are never excluded from the false-positive metric by the
+  release-eligibility filter. `release_eligible` is a presentation/qualification attribute, not
+  a filter on adjudication or false-positive accounting.
+- **False-positive population:** all adjudicated confirmed findings (PTP + NVF + adjudicated FP).
+- **Reproduction population:** all evaluable candidates, including `unverified` outcomes and
+  excluding only `inconclusive` execution failures.
+- **Evidence-completeness population:** all successfully reproduced findings.
+- **Release-eligible population:** confirmed findings with complete evidence and valid
+  adjudication — reported separately, never substituted for the populations above.
+
 - **Discovery denominator is always `total_planted_defects`.** The numerator counts unique
   planted defects that reached `confirmed`. A planted defect surfaced only as `intermittent`,
   `unverified`, or `inconclusive` remains in the denominator and is counted as not discovered.
@@ -577,10 +591,13 @@ A finding is presented and counted as a fully confirmed defect only when `releas
 true. Otherwise the UI shows `confirmed — evidence incomplete` (or the relevant verification
 status) and the finding is excluded from confirmed benchmark counts.
 
-**Historical results are immutable.** Evidence completeness and benchmark outcomes are frozen
-into the benchmark record at run finalization. Temporary artifact-loading failures, signed-URL
-expiry, or normal retention expiry may make evidence unavailable in the UI, but they **never
-retroactively change a stored historical benchmark result**.
+**Freeze points.** Evidence completeness is frozen at **execution finalization** and recorded
+with the run. Benchmark qualification results remain provisional while adjudication is pending;
+once adjudication is complete the final qualification result is frozen and becomes immutable.
+Temporary artifact-loading failures, signed-URL expiry, or normal retention expiry may make
+evidence unavailable in the UI, but they **never retroactively change a stored historical
+benchmark result**. Re-opening a frozen qualification result requires a new, separately
+identified batch — never an edit to the frozen one.
 
 A finding is never `confirmed` solely because an LLM considers it valid. Reports export as JSON
 and Markdown; the web UI presents them with verification status leading the hierarchy.
