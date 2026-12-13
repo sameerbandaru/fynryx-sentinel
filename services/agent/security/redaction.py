@@ -11,6 +11,7 @@ PII_PATTERNS = [
     re.compile(r"\b4[0-9]{12}(?:[0-9]{3})?\b"),
 ]
 TOKEN_VALUE = re.compile(r"(token=)[^\s&\"']+", re.I)
+PASSWORD_VALUE = re.compile(r"((?:password|passwd|secret|api[-_]?key)=)[^\s&\"']+", re.I)
 BEARER_VALUE = re.compile(r"(bearer\s+)\S+", re.I)
 PASSWORD_INPUT = re.compile(
     r'(<input[^>]*type=["\']?password["\']?[^>]*value=["\'])([^"\']*)(["\'])', re.I
@@ -21,6 +22,7 @@ UNREDACTABLE = re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----")
 def _scrub_text(value: str) -> str:
     value = PASSWORD_INPUT.sub(r"\1[REDACTED]\3", value)
     value = TOKEN_VALUE.sub(r"\1[REDACTED]", value)
+    value = PASSWORD_VALUE.sub(r"\1[REDACTED]", value)
     value = BEARER_VALUE.sub(r"\1[REDACTED]", value)
     for pattern in PII_PATTERNS:
         value = pattern.sub("[REDACTED]", value)
