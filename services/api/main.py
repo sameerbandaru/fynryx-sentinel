@@ -1,0 +1,34 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from auth.csrf import verify_csrf
+from auth.sessions import load_session
+from db.session import SessionLocal
+from routes.auth import COOKIE, CSRF_COOKIE, router as auth_router
+
+app = FastAPI(title="Fynryx Sentinel API")
+app.include_router(auth_router)
+
+CSRF_EXEMPT = {"/auth/login", "/auth/logout"}
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+
+    if path.startswith("/runs"):
+        with SessionLocal() as db:
+            session = load_session(db, request.cookies.get(COOKIE))
+            db.commit()
+        if session is None:
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+        request.state.user_id = session.user_id
+
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and path not in CSRF_EXEMPT:
+        if not verify_csrf(
+            request.headers.get("x-csrf-token"),
+            request.cookies.get(CSRF_COOKIE),
+        ):
+            return JSONResponse({"detail": "csrf token missing or invalid"}, status_code=403)
+
+    return await call_next(request)
