@@ -1,11 +1,10 @@
 import os
 
 import redis
+from db.session import SessionLocal
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-
-from db.session import SessionLocal
 
 router = APIRouter()
 

@@ -1,9 +1,8 @@
+from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import text
-
-from db.session import SessionLocal
 from services.runs import AuthorizationError, create_run, serialize_run
+from sqlalchemy import text
 
 router = APIRouter()
 

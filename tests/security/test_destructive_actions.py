@@ -1,5 +1,4 @@
 import pytest
-
 from fynryx_contracts import AgentAction, ExecutionMode, RunPolicySnapshot
 from security.policy_gate import authorize
 

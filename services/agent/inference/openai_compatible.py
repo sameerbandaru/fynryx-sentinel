@@ -1,7 +1,6 @@
 import time
 
 import httpx
-
 from fynryx_contracts import (
     InferenceResponse,
     InferenceUsage,

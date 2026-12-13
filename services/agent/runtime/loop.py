@@ -2,7 +2,6 @@ import json
 from dataclasses import dataclass, field
 
 from fynryx_contracts import AgentAction
-
 from security.policy_gate import authorize
 
 READ_ONLY_TOOLS = {"snapshot", "scroll", "wait_for", "extract"}

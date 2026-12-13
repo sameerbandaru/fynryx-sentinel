@@ -1,5 +1,4 @@
 import pytest
-
 from fynryx_contracts import RunPolicySnapshot
 from security.ssrf import ForbiddenURL, validate_url
 

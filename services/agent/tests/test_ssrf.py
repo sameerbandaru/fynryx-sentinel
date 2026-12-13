@@ -1,5 +1,4 @@
 import pytest
-
 from conftest import policy
 from security.ssrf import ForbiddenURL, validate_redirect_chain, validate_url
 

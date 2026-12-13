@@ -1,14 +1,13 @@
 import pytest
-from pydantic import ValidationError
-
 from fynryx_contracts import (
-    RunState,
-    TerminationReason,
-    FindingCategory,
-    ObservableAssertion,
     ActionStep,
     FindingCandidate,
+    FindingCategory,
+    ObservableAssertion,
+    RunState,
+    TerminationReason,
 )
+from pydantic import ValidationError
 
 
 def test_run_state_values_are_frozen():

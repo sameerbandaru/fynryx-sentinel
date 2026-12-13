@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from metrics import (
     candidate_confirmation_rate,
     discovery_rate,

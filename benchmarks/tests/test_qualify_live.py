@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from qualify_live import qualify_live
 
 

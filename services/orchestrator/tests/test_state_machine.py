@@ -1,5 +1,4 @@
 import pytest
-
 from fynryx_contracts import RunState
 from state_machine import TERMINAL, transition
 

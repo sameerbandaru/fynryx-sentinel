@@ -58,7 +58,6 @@ def db():
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient
-
     from main import app
 
     with TestClient(app, base_url="https://testserver") as test_client:

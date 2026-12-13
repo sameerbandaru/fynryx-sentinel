@@ -1,7 +1,6 @@
+from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import text
-
-from db.session import SessionLocal
 
 router = APIRouter()
 

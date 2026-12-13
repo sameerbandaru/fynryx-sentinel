@@ -4,6 +4,14 @@ import pytest
 
 IMAGE = "sentinel-browser:test"
 
+pytestmark = pytest.mark.skipif(
+    subprocess.run(
+        ["docker", "image", "inspect", IMAGE], capture_output=True
+    ).returncode
+    != 0,
+    reason="browser image not built; build it with infrastructure/docker/browser.Dockerfile",
+)
+
 
 def _run(args, entrypoint=None, network=None):
     command = ["docker", "run", "--rm"]

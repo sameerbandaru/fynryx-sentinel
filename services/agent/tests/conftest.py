@@ -9,21 +9,22 @@ os.environ.setdefault(
 
 import pytest
 from browser.interface import PageState
-from sqlalchemy import create_engine, text as sql_text
-from sqlalchemy.orm import sessionmaker
 from fynryx_contracts import (
     AgentAction,
     ExecutionMode,
+    FindingCandidate,
+    FindingCategory,
     InferenceRequest,
     InferenceResponse,
     InferenceUsage,
-    FindingCandidate,
-    FindingCategory,
     JourneyTrace,
     ObservableAssertion,
     RunPolicySnapshot,
     VerificationStatus,
 )
+from sqlalchemy import create_engine
+from sqlalchemy import text as sql_text
+from sqlalchemy.orm import sessionmaker
 
 
 def policy_snapshot():

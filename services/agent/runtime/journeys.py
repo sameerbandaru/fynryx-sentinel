@@ -1,9 +1,8 @@
 import json
 from types import SimpleNamespace
 
-from sqlalchemy import text
-
 from leases import StaleWorkerError
+from sqlalchemy import text
 
 
 def assert_lease(db, lease):

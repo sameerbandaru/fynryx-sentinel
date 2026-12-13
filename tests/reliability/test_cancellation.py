@@ -1,5 +1,5 @@
-from state_machine import TERMINAL, transition
 from fynryx_contracts import RunState
+from state_machine import TERMINAL, transition
 
 
 def test_cancellation_flag_is_durable(db, run_id):

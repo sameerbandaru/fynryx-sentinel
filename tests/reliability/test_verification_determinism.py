@@ -1,5 +1,4 @@
 import pytest
-
 from verifier.matrix import classify
 
 

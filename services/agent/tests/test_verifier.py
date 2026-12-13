@@ -1,5 +1,4 @@
 import pytest
-
 from conftest import assertion, trace_to
 from verifier.matrix import classify
 from verifier.replay import replay

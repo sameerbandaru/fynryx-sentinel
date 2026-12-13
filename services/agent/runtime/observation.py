@@ -1,5 +1,4 @@
 from pydantic import BaseModel
-
 from security.redaction import redact_for_provider
 
 

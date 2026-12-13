@@ -5,7 +5,6 @@ SQLAlchemy models. Later migrations are written explicitly.
 """
 
 from alembic import op
-
 from db.models import Base
 
 revision = "0001"

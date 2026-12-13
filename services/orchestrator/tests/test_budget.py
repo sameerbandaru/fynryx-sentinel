@@ -1,5 +1,4 @@
 import pytest
-
 from budget import BudgetExceeded, mark_uncertain, reserve, settle
 
 

@@ -1,5 +1,4 @@
 import pytest
-
 from leases import StaleWorkerError, claim, guarded_write, reclaim_expired
 
 

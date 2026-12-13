@@ -1,6 +1,5 @@
-from sqlalchemy import inspect
-
 from db.session import engine
+from sqlalchemy import inspect
 
 
 def test_all_required_tables_exist():

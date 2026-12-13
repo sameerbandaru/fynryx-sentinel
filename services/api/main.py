@@ -1,11 +1,11 @@
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-
 from auth.csrf import verify_csrf
 from auth.sessions import load_session
 from db.session import SessionLocal
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from routes.artifacts import router as artifacts_router
-from routes.auth import COOKIE, CSRF_COOKIE, router as auth_router
+from routes.auth import COOKIE, CSRF_COOKIE
+from routes.auth import router as auth_router
 from routes.findings import router as findings_router
 from routes.health import router as health_router
 from routes.runs import router as runs_router

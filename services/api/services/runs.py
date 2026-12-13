@@ -1,9 +1,7 @@
 import json
 
-from sqlalchemy import text
-
-from db.session import SessionLocal
 from outbox import enqueue
+from sqlalchemy import text
 
 DEFAULT_BUDGET = {"limit_units": 200}
 REDACTION_POLICY_VERSION = "v1"

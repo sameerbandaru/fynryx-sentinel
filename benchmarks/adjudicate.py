@@ -6,9 +6,8 @@ Usage:
 
 import argparse
 
-from sqlalchemy import text
-
 from db.session import SessionLocal
+from sqlalchemy import text
 
 
 def main() -> None:
