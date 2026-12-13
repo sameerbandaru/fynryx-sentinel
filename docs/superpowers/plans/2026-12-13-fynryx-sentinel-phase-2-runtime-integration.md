@@ -78,6 +78,25 @@
 | Frontend | Fixture runs/findings | Live backend E2E |
 | Security boundary | Image-dependent tests now skip | Mandatory Docker boundary tests, no skip |
 
+### 1.5 Production-path reachability matrix
+
+| Component | Reachable from API request path | Reachable from a running worker | Production status |
+|---|---|---|---|
+| PlaywrightEngine | no | no | **missing** |
+| FakeBrowserEngine | no | tests only | test-only |
+| Inference adapter | no | no | unreachable |
+| Policy gate | no | tests only | unreachable |
+| SSRF validator | no | tests only | unreachable |
+| Redaction | no | tests only | unreachable |
+| Outbox enqueue | yes (run creation) | — | reachable |
+| Outbox publish | — | yes (prints only) | not dispatched |
+| Leases/fencing | no | tests only | unreachable |
+| Budget reservations | no | tests only | unreachable |
+| Verification replay | no | tests only | unreachable |
+| Report finalization | no | tests only | unreachable |
+| Artifact signing | yes (URL only) | no upload | partial |
+| Frontend API | fixture fallback | — | mocked |
+
 ---
 
 ## 2. Infrastructure prerequisites
@@ -127,6 +146,96 @@ Requires explicit authorization:
 - Tags after gates: `p2-g0` … `p2-g11`.
 
 ---
+
+## 3.1 Key production interfaces (frozen for this phase)
+
+These signatures are the contract between milestones. Implementers must not invent parallel
+interfaces.
+
+```python
+# services/agent/browser/engine.py
+class PlaywrightEngine:
+    def __init__(self, cdp_url: str, limits: BrowserLimits): ...
+    def open_context(self, policy: RunPolicySnapshot) -> "PlaywrightContext": ...
+
+class PlaywrightContext:
+    def observe(self) -> PageState: ...
+    def act(self, action: AgentAction) -> ActionResult: ...
+    def reset_state(self, seed: int) -> None: ...
+    def close(self) -> None: ...
+    def screenshot(self, mask: list[str]) -> bytes: ...
+```
+
+```python
+# services/agent/runtime/context.py
+class AgentContext:
+    run_id: str
+    role: AgentRole
+    lease: Lease
+    policy: RunPolicySnapshot
+    limits: ExecutionLimits
+
+    def observe(self) -> PageState: ...
+    def prompt(self, obs: PageState, tools: list[dict]) -> list[dict]: ...
+    def execute(self, action: AgentAction) -> ActionResult: ...
+    def cancelled(self) -> bool: ...
+    def reserve_inference(self, request: InferenceRequest) -> Reservation: ...
+    def settle_inference(self, reservation: Reservation, usage: InferenceUsage) -> None: ...
+    def heartbeat(self) -> None: ...
+```
+
+```python
+# services/orchestrator/dispatcher.py
+def dispatch_once(db, queue) -> int:
+    """Claim one run with a lease, transition QUEUED -> RUNNING, enqueue agent jobs.
+    Duplicate delivery is a no-op; stale attempts raise StaleWorkerError."""
+
+# services/orchestrator/verify_dispatch.py
+def enqueue_verification(db, queue, run_id: str) -> int:
+    """Enqueue each candidate exactly once for two replay attempts."""
+
+# services/agent/verifier/worker.py
+def verify_finding(ctx: VerifierContext, finding_id: str) -> VerificationStatus:
+    """Two deterministic replays; persist both attempts; no LLM judgment."""
+```
+
+```json
+// contracts-v2: AgentEvent
+{
+  "type": "object",
+  "required": ["run_id", "seq", "kind", "payload", "at"],
+  "properties": {
+    "run_id": {"type": "string"},
+    "seq": {"type": "integer", "minimum": 0},
+    "kind": {"enum": ["RUN_STATE", "AGENT_ACTION", "JOURNEY", "CANDIDATE", "VERIFICATION", "ARTIFACT", "TERMINATION"]},
+    "payload": {"type": "object"},
+    "at": {"type": "string"}
+  }
+}
+```
+
+## 3.2 Defect matrix (must be genuinely present in defective mode)
+
+| ID | Category | Route | Behaviour in defective mode | Clean-mode expectation | Independent test |
+|---|---|---|---|---|---|
+| F-01 | functional | `/checkout` | total not recomputed after seat change | total = fare × seats | change seats; assert total |
+| F-02 | functional | `/results` | end date excluded from filter | end date inclusive | filter range; assert last day |
+| F-03 | functional | `/checkout` | promo code does not reduce total | promo reduces total | apply promo; assert total |
+| F-04 | functional | `/confirmation` | guest name not echoed | confirmation echoes name | submit name; assert text |
+| F-05 | functional | `/search` | filters lost on return | filters persist | navigate away/back; assert state |
+| F-06 | functional | `/results` | price sort is lexicographic | numeric sort | sort; assert order |
+| N-01 | console/network | `/results` | image request 404 | asset 200 | intercept responses |
+| N-02 | console/network | `/checkout` | availability 500 | availability 200 | intercept responses |
+| N-03 | console/network | `/confirmation` | uncaught exception logged | no exception | capture console |
+| N-04 | console/network | `/account` | profile 401 after refresh | refresh succeeds | reload; assert session |
+| V-01 | validation/UX | `/checkout` | empty name submits | inline validation | submit empty; assert error |
+| V-02 | validation/UX | `/checkout` | invalid date range submits | validation error | submit invalid range |
+| V-03 | validation/UX | `/results` | empty state is blank | explanatory empty state | force empty; assert copy |
+| V-04 | validation/UX | `/checkout` | submit enabled while pending | disabled while pending | delay response; assert disabled |
+| V-05 | validation/UX | `/account` | raw exception text shown | human-readable message | force error; assert copy |
+
+Each row requires one test in `defective` mode and one in `clean` mode. Defect manifests, hints,
+reset controls, and scoring must not be reachable from agent contexts.
 
 ## 4. Milestones and file-level tasks
 
@@ -397,6 +506,19 @@ P2-0 (contracts/preflight)
 | G9 | All approved benchmark thresholds evaluated |
 | G10 | Genuine 2–3 minute demo recorded |
 | G11 | Deployment readiness independently reviewed |
+
+### 8.1 Gate evidence format
+
+Each gate writes one file under `docs/qualification/gates/<gate>.md` containing:
+
+- commit SHA and branch;
+- exact command(s) executed;
+- timestamp and duration;
+- pass/fail counts and the full command output;
+- artifacts (run ids, finding ids, benchmark batch id, recording path);
+- reviewer name/session for independent gates.
+
+A gate with a skipped mandatory test is recorded as **FAILED**, not passed.
 
 ## 9. Risks and assumptions
 
