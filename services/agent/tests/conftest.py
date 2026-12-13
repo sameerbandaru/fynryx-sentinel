@@ -58,6 +58,16 @@ def read_only():
     return ObservableAssertion(kind="TEXT_CONTAINS", target="#x", expected="y")
 
 
+def policy(allow=None):
+    return RunPolicySnapshot(
+        authorized_domains=allow or ["allowed.example", "rebind.example"],
+        mode="OBSERVE",
+        budget={},
+        redaction_policy_version="v1",
+        policy_epoch=1,
+    )
+
+
 def req(with_image=False, max_output_tokens=100):
     return InferenceRequest(
         messages=[{"role": "user", "content": "hi"}],
