@@ -155,6 +155,51 @@ def fake_ctx():
     return FakeCtx()
 
 
+class FakeLocator:
+    def __init__(self, matches=True, attrs=None):
+        self._count = 1 if matches else 0
+        self._attrs = attrs or {}
+
+    def count(self):
+        return self._count
+
+    def get_attribute(self, name):
+        return self._attrs.get(name)
+
+
+class FakePage:
+    def __init__(self):
+        self.present = {"Book", "Search"}
+
+    def get_by_role(self, role, name=None, exact=False):
+        return FakeLocator(name in self.present)
+
+    def get_by_test_id(self, test_id):
+        return FakeLocator(test_id in self.present)
+
+    def locator(self, css):
+        return FakeLocator(True, {"data-fp": "x"})
+
+    def has_element(self, name):
+        return name in self.present
+
+
+@pytest.fixture
+def page():
+    return FakePage()
+
+
+def step_with_precondition(name):
+    from fynryx_contracts import ActionStep
+
+    return ActionStep(
+        tool="click",
+        params={"ref": name},
+        locator={"strategy": "role_name", "role": "button", "name": "Missing"},
+        preconditions={"url_pattern": "/search", "element_present": name},
+    )
+
+
 def trace(route):
     return JourneyTrace(steps=[], routes=[route])
 
