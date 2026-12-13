@@ -22,5 +22,6 @@ pythonpath = [
     "services/agent",
     "packages/contracts/python",
     "benchmarks",
+    "scripts",
 ]
 asyncio_mode = "auto"
