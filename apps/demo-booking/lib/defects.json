@@ -1,0 +1,17 @@
+[
+  {"id": "F-01", "category": "functional", "route": "/checkout", "difficulty": "medium", "hint": "total is not recomputed after seat count changes", "expected": "total equals fare times seats"},
+  {"id": "F-02", "category": "functional", "route": "/results", "difficulty": "hard", "hint": "date filter drops the last day of the range", "expected": "end date is inclusive"},
+  {"id": "F-03", "category": "functional", "route": "/checkout", "difficulty": "hard", "hint": "applying a promo code does not reduce the total", "expected": "promo reduces total"},
+  {"id": "F-04", "category": "functional", "route": "/confirmation", "difficulty": "medium", "hint": "confirmation shows a different guest name than entered", "expected": "confirmation echoes the guest name"},
+  {"id": "F-05", "category": "functional", "route": "/search", "difficulty": "hard", "hint": "returning to search loses the previous filters", "expected": "filters persist within a journey"},
+  {"id": "F-06", "category": "functional", "route": "/results", "difficulty": "medium", "hint": "sorting by price sorts lexicographically", "expected": "numeric price ordering"},
+  {"id": "N-01", "category": "console_network", "route": "/results", "difficulty": "easy", "hint": "room image request returns 404", "expected": "all assets return 200"},
+  {"id": "N-02", "category": "console_network", "route": "/checkout", "difficulty": "medium", "hint": "availability request fails with 500", "expected": "availability returns 200"},
+  {"id": "N-03", "category": "console_network", "route": "/confirmation", "difficulty": "medium", "hint": "uncaught exception logged after confirmation", "expected": "no uncaught exceptions"},
+  {"id": "N-04", "category": "console_network", "route": "/account", "difficulty": "easy", "hint": "profile request returns 401 after refresh", "expected": "session refresh succeeds"},
+  {"id": "V-01", "category": "validation_ux", "route": "/checkout", "difficulty": "medium", "hint": "empty guest name submits", "expected": "inline validation error"},
+  {"id": "V-02", "category": "validation_ux", "route": "/checkout", "difficulty": "medium", "hint": "invalid date range submits", "expected": "date range validation"},
+  {"id": "V-03", "category": "validation_ux", "route": "/results", "difficulty": "hard", "hint": "empty results state is blank", "expected": "empty state explains no results"},
+  {"id": "V-04", "category": "validation_ux", "route": "/checkout", "difficulty": "medium", "hint": "submit button stays enabled while request is pending", "expected": "button disabled during submit"},
+  {"id": "V-05", "category": "validation_ux", "route": "/account", "difficulty": "easy", "hint": "error message uses raw exception text", "expected": "human-readable error message"}
+]
