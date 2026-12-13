@@ -1,5 +1,10 @@
 import pytest
-from fynryx_contracts import AgentAction, InferenceRequest, RunPolicySnapshot
+from fynryx_contracts import (
+    AgentAction,
+    InferenceRequest,
+    ObservableAssertion,
+    RunPolicySnapshot,
+)
 
 
 def policy_snapshot():
@@ -14,6 +19,25 @@ def policy_snapshot():
 
 def click(ref):
     return AgentAction(tool="click", params={"ref": ref})
+
+
+def action(tool, **params):
+    assertion = params.pop("assertion", None)
+    return AgentAction(tool=tool, params=params, assertion=assertion)
+
+
+def snapshot(route=None):
+    return RunPolicySnapshot(
+        authorized_domains=["demo-booking"],
+        mode="SAFE_TEST",
+        budget={"read_only_routes": ["/search", "/results"], "route": route},
+        redaction_policy_version="v1",
+        policy_epoch=1,
+    )
+
+
+def read_only():
+    return ObservableAssertion(kind="TEXT_CONTAINS", target="#x", expected="y")
 
 
 def req(with_image=False, max_output_tokens=100):
