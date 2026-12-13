@@ -5,9 +5,11 @@ from auth.csrf import verify_csrf
 from auth.sessions import load_session
 from db.session import SessionLocal
 from routes.auth import COOKIE, CSRF_COOKIE, router as auth_router
+from routes.runs import router as runs_router
 
 app = FastAPI(title="Fynryx Sentinel API")
 app.include_router(auth_router)
+app.include_router(runs_router)
 
 CSRF_EXEMPT = {"/auth/login", "/auth/logout"}
 
