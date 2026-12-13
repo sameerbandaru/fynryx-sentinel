@@ -180,6 +180,16 @@ class FakeLocator:
 class FakePage:
     def __init__(self):
         self.present = {"Book", "Search"}
+        self.pages = {"/checkout": {"total": "0.00"}}
+        self.current = "/checkout"
+
+    def goto(self, path):
+        if path not in self.pages:
+            raise LookupError(path)
+        self.current = path
+
+    def text(self, selector):
+        return self.pages[self.current].get(selector.lstrip("#"))
 
     def get_by_role(self, role, name=None, exact=False):
         return FakeLocator(name in self.present)
@@ -197,6 +207,26 @@ class FakePage:
 @pytest.fixture
 def page():
     return FakePage()
+
+
+def trace_to(page, path):
+    from fynryx_contracts import ActionStep, JourneyTrace
+
+    return JourneyTrace(
+        steps=[
+            ActionStep(
+                tool="navigate",
+                params={"path": path},
+                locator={"strategy": "role_name", "role": "button", "name": "x"},
+                preconditions={"url_pattern": path},
+            )
+        ],
+        routes=[path],
+    )
+
+
+def assertion(target, expected):
+    return ObservableAssertion(kind="TEXT_CONTAINS", target=target, expected=expected)
 
 
 def step_with_precondition(name):
