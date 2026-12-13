@@ -1,7 +1,7 @@
 import time
 
 from db.session import SessionLocal
-from outbox import publish_pending
+from sentinel_runtime.outbox import publish_pending
 
 
 def publish(event):

@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 
-from leases import StaleWorkerError
+from sentinel_runtime.leases import StaleWorkerError
 from sqlalchemy import text
 
 

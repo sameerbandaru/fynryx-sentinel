@@ -21,6 +21,7 @@ pythonpath = [
     "services/orchestrator",
     "services/agent",
     "packages/contracts/python",
+    "packages/runtime",
     "benchmarks",
     "scripts",
 ]

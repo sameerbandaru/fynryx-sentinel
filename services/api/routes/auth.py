@@ -1,6 +1,6 @@
 from auth.csrf import issue_csrf
 from auth.passwords import verify_password
-from auth.sessions import create_session, revoke_session
+from auth.sessions import create_session, load_session, revoke_session
 from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
@@ -47,6 +47,38 @@ def login(payload: LoginIn, response: Response):
         path="/",
     )
     return {"ok": True, "csrf_token": csrf}
+
+
+@router.get("/auth/verify")
+def verify(request: Request):
+    with SessionLocal() as db:
+        session = load_session(db, request.cookies.get(COOKIE))
+        db.commit()
+    if session is None:
+        raise HTTPException(status_code=401, detail="unauthorized")
+    return {"user_id": str(session.user_id)}
+
+
+@router.post("/auth/users/{user_id}/revoke")
+def revoke_user_sessions(user_id: str, request: Request):
+    with SessionLocal() as db:
+        current = load_session(db, request.cookies.get(COOKIE))
+        if current is None:
+            raise HTTPException(status_code=401, detail="unauthorized")
+        role = db.execute(
+            text("select role from users where id=:i"), {"i": current.user_id}
+        ).scalar()
+        if role != "admin":
+            raise HTTPException(status_code=403, detail="admin required")
+        revoked = db.execute(
+            text(
+                """update sessions set revoked_at=now()
+                   where user_id=cast(:u as uuid) and revoked_at is null"""
+            ),
+            {"u": user_id},
+        ).rowcount
+        db.commit()
+    return {"revoked": revoked}
 
 
 @router.post("/auth/logout")

@@ -60,6 +60,13 @@ def client():
             ),
             {"h": hash_password("secret")},
         )
+        conn.execute(
+            text(
+                """insert into users (id, email, password_hash, role)
+                   values (gen_random_uuid(), 'admin@fynryx.dev', :h, 'admin')"""
+            ),
+            {"h": hash_password("secret")},
+        )
 
     from main import app
 

@@ -1,6 +1,6 @@
 import json
 
-from outbox import enqueue
+from sentinel_runtime.outbox import enqueue
 from sqlalchemy import text
 
 DEFAULT_BUDGET = {"limit_units": 200}
