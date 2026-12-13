@@ -26,6 +26,9 @@ Everything in this specification serves that milestone. Features that do not are
 ## 2. Acceptance criteria
 
 These are release-blocking. They are evaluated by the benchmark harness (§14) and CI (§15).
+**All thresholds, execution budgets, and infrastructure capacity figures in this specification
+are provisional engineering targets** until validated by actual implementation and live
+evaluation; they may be adjusted only through a recorded decision, never silently.
 
 ### 2.1 Product criteria
 
@@ -63,8 +66,13 @@ discovery_rate       = unique_confirmed_planted_defects / total_planted_defects
 false_positive_prop  = adjudicated_FP / (PTP + NVF + adjudicated_FP)
 reproduction_success = findings_confirmed_2of2 / evaluable_candidates
 candidate_confirmation_rate = confirmed_candidates / all_candidates
-evidence_completeness = confirmed_with_complete_evidence / confirmed
+evidence_completeness = successfully_reproduced_with_complete_evidence / successfully_reproduced
 ```
+
+`successfully_reproduced` means verification status `confirmed` (reproduced 2/2). Evidence
+completeness is calculated across **all successfully reproduced findings**, not only findings
+that already satisfy evidence requirements, so missing evidence cannot shrink its own
+denominator.
 
 - **Discovery denominator is always `total_planted_defects`.** The numerator counts unique
   planted defects that reached `confirmed`. A planted defect surfaced only as `intermittent`,
@@ -79,8 +87,18 @@ evidence_completeness = confirmed_with_complete_evidence / confirmed
   - if adjudicated as a genuine novel defect, it is a benchmark coverage gap — the benchmark
     requires remediation and release qualification must be rerun;
   - if adjudicated incorrect, it counts as an adjudicated false positive and P4 fails.
-- **Zero-result handling:** if a run produces zero candidates, discovery is 0% for that run and
-  the run is reported as a benchmark failure, not omitted.
+- **Zero-result handling:**
+  - Against the **defective** environment, zero candidates is a discovery failure; discovery is
+    0% for that run and the run is reported as failed, not omitted.
+  - Against the **clean** environment, zero candidates is acceptable **only** when the run
+    satisfies the minimum coverage and successful-execution requirements below; otherwise the
+    run is unreliable and does not count toward qualification.
+- **Minimum coverage and successful execution (provisional defaults, configurable):**
+  - successful execution: the run reaches report finalization without a product-caused
+    termination, every configured discovery agent starts, and no unhandled service error
+    occurs;
+  - minimum coverage: at least 60% of routes in the demo application's internal route manifest
+    are visited and at least 2 journeys complete their planned steps.
 - **Adjudication:** every confirmed finding in every benchmark run triggers independent review
   by a human adjudicator (or a separate, recorded adjudication pass) before classification.
   Adjudication results are stored with the benchmark result. Unresolved adjudication never
@@ -166,18 +184,22 @@ PostgreSQL is authoritative. Redis is delivery/coordination/transient events onl
 | Table | Principal columns | Constraints / indexes |
 |---|---|---|
 | `projects` | id, name, created_at | |
-| `authorized_targets` | id, project_id FK, url_pattern, mode, approved_by, approved_at, active | unique (project_id, url_pattern) |
-| `runs` | id, project_id FK, target_url, objective, state, termination_reason, policy_snapshot JSONB, policy_epoch, owner_worker, attempt_id, lease_expires_at, cancel_requested, budget totals, created/started/finished | idx (state), idx (lease_expires_at) |
+| `users` | id, email, password_hash (Argon2id), role, disabled_at, created_at | unique (email) |
+| `sessions` | id, user_id FK, token_hash, csrf_secret_hash, created_at, last_seen_at, expires_at, revoked_at | idx (user_id), idx (expires_at) |
+| `authorized_targets` | id, project_id FK, url_pattern, mode, approved_by, approved_at, expires_at, revoked_at, revoked_by, active | unique (project_id, url_pattern) |
+| `runs` | id, project_id FK, authorized_target_id FK, target_url, objective, state, termination_reason, policy_snapshot JSONB, policy_epoch, owner_worker, attempt_id, lease_expires_at, cancel_requested, budget totals, created/started/finished | idx (state), idx (lease_expires_at), idx (authorized_target_id) |
 | `run_transitions` | id, run_id FK, from_state, to_state, reason, actor, at | append-only; idx (run_id, at) |
 | `run_reports` | id, run_id FK, version, status (`pending`/`generated`/`superseded`), snapshot JSONB, generated_at, error | unique (run_id, version); idx (run_id, status) |
 | `outbox` | id, aggregate_id, event_type, payload JSONB, published_at, attempts, last_error | idx (published_at) WHERE published_at IS NULL |
 | `agent_executions` | id, run_id FK, role, state, attempt_id, heartbeat_at, usage JSONB | idx (run_id) |
 | `journeys` | id, run_id FK, discovered_by, steps JSONB, routes, status, claimed_by, claim_expires_at | idx (run_id, status); lease columns |
-| `findings` | id, run_id FK, fingerprint, category, title, severity, confidence, verification_status, expected, actual, routes, elements, failure_signature | unique (run_id, fingerprint) |
+| `findings` | id, run_id FK, fingerprint, category, title, severity, confidence, verification_status, evidence_completeness, release_eligible (derived), expected, actual, routes, elements, failure_signature | unique (run_id, fingerprint) |
+| `adjudications` | id, finding_id FK, benchmark_run_id FK, outcome (`PTP`/`NVF`/`FP`/`PA`), reviewer, notes, at | idx (finding_id); immutable after write |
 | `finding_evidence` | finding_id FK, artifact_id FK, role | PK (finding_id, artifact_id, role) |
 | `verification_attempts` | id, finding_id FK, attempt_no, outcome, assertion_results JSONB, started/finished | unique (finding_id, attempt_no) |
-| `artifacts` | id, run_id FK, kind, storage_key, sha256, size, redaction_status, policy_version, created_at | unique (storage_key); idx (run_id, kind) |
+| `artifacts` | id, run_id FK, kind, content_type, storage_key, sha256, size, redaction_status, policy_version, created_at, expires_at | unique (storage_key); idx (run_id, kind); idx (expires_at) |
 | `budget_reservations` | id, run_id FK, agent_id, kind, state, estimated, actual, expires_at, fencing_attempt_id | idx (run_id, state); idx (expires_at) |
+| `daily_spend` | spend_date PK, spent_units, reserved_units, limit_units | atomic limit enforcement |
 | `benchmark_runs` | id, run_id FK, environment, config JSONB, result JSONB | |
 
 All foreign keys enforced. All monetary/token arithmetic uses integer micro-units. Timestamps
@@ -395,6 +417,10 @@ InferenceProvider
 - Browser processes run with the browser sandbox enabled, read-only root filesystem except a
   scratch volume, CPU/memory/process limits, and bounded execution time. Contexts are **session
   isolation, not a security boundary**.
+- The boundary between the trusted runtime and the browser environment is an **enforceable
+  process and network boundary** (separate process/container, separate environment, egress
+  policy), not merely a separate Playwright context. Automated security tests verify that the
+  browser process cannot read inference credentials or reach internal infrastructure (§15).
 - The internal demo app is reachable only through an explicitly configured controlled route
   that does not weaken global private-network restrictions.
 - Console messages, failed requests, response statuses, and DOM snapshots are captured
@@ -407,7 +433,7 @@ inferred from LLM intent.
 
 | Mode | Tool allowlist | Request/action rules |
 |---|---|---|
-| **Observe** (default for external targets) | `navigate`, `snapshot`, `extract`, `scroll`, `wait_for`, `screenshot`, `finish` | GET/HEAD navigation and reads only; all state-changing requests blocked; forms cannot be submitted. |
+| **Observe** (default for external targets) | `navigate`, `snapshot`, `extract`, `scroll`, `wait_for`, `assert`, `screenshot`, `finish` | Read-only navigation and reads; deterministic read-only assertions permitted; forms cannot be submitted. Any navigation that is unknown or potentially state-changing **fails closed regardless of HTTP method**. |
 | **Safe Test** | Observe tools + `click`, `type`, `select_option`, `press_key`, `assert` | Interactions permitted only on allowlisted routes; state-changing requests restricted to an explicit endpoint allowlist; submissions classified by route, form `action`, and element metadata. |
 | **Sandbox** | Safe Test tools, full interaction within the isolated demo app | Destructive operations remain prohibited by the global denylist. |
 
@@ -507,6 +533,11 @@ Verification is Sentinel's central claim. It does not ask an LLM whether a findi
 **Any execution failure yields `inconclusive`**, never `intermittent` or `unverified`, because
 the verifier cannot establish non-reproduction.
 
+**Verification is deterministic by default.** Outcomes are decided solely by replaying the trace
+and evaluating observable assertions. Optional model assistance may summarize evidence or
+propose assertions, but it **never determines whether a finding is confirmed**; a model's
+judgment cannot change the outcome matrix.
+
 4. **State isolation:** the demo app supports deterministic reset and isolated per-verification
    test-data namespaces; a fresh context alone is insufficient. For external targets, safe
    replay is used; if required state cannot be recreated, the result is `inconclusive`.
@@ -531,12 +562,25 @@ Every confirmed finding includes:
 - structured action trace;
 - independent verification results (both attempts).
 
-**Evidence completeness gates confirmation.** A finding may be presented and counted as a fully
-confirmed defect only when verification status is `confirmed` **and** every mandatory evidence
-item is present, available, and not withheld. If required evidence is missing, expired, withheld
-by redaction, or fails to load, the finding is shown as `confirmed — evidence incomplete` and is
-excluded from confirmed counts in benchmark metrics until the evidence is restored. Evidence
-completeness is therefore both a quality metric and a confirmation requirement.
+**Three separate concepts, never collapsed into one status:**
+
+1. `verification_status` — the deterministic replay outcome (`confirmed`, `intermittent`,
+   `unverified`, `inconclusive`).
+2. `evidence_completeness` — whether every mandatory evidence item was captured and retained at
+   finalization time. It is computed across **all successfully reproduced findings**, not only
+   findings that already meet evidence requirements (§2.2).
+3. `release_eligible` — a derived flag: `verification_status = confirmed` **and**
+   `evidence_completeness = complete` **and**, for benchmark runs, adjudication has classified
+   the finding as valid.
+
+A finding is presented and counted as a fully confirmed defect only when `release_eligible` is
+true. Otherwise the UI shows `confirmed — evidence incomplete` (or the relevant verification
+status) and the finding is excluded from confirmed benchmark counts.
+
+**Historical results are immutable.** Evidence completeness and benchmark outcomes are frozen
+into the benchmark record at run finalization. Temporary artifact-loading failures, signed-URL
+expiry, or normal retention expiry may make evidence unavailable in the UI, but they **never
+retroactively change a stored historical benchmark result**.
 
 A finding is never `confirmed` solely because an LLM considers it valid. Reports export as JSON
 and Markdown; the web UI presents them with verification status leading the hierarchy.
@@ -657,15 +701,24 @@ Recorded-provider fixtures are **never** presented as evidence of genuine autono
 
 **Qualification rules:**
 
+- **Predetermined batch, no selection bias.** The qualification batch (runs, environments,
+  configuration, order) is fixed in advance and recorded. **Every attempted run is preserved**,
+  including failed, incomplete, and unreliable runs, and appears in the qualification results.
+- **Replacement runs are exceptional.** A run may be replaced only when a **documented external
+  infrastructure failure** is recorded (e.g., provider outage, host failure). Product execution
+  failures — crashes, budget exhaustion, timeouts, coverage failures — are **never** replaced and
+  remain visible in the qualification outcome.
 - **Unresolved adjudication blocks qualification.** Any finding pending adjudication prevents
   acceptance-metric sign-off and is never excluded to improve a metric.
-- **Zero-result metrics** are failures, never omissions (§2.2).
+- **Zero-result metrics** follow §2.2: failure against the defective environment; acceptable
+  against the clean environment only with minimum coverage and successful execution.
 - **Incomplete benchmark runs** (terminated before finalization, or with missing recorded
-  metadata) do not count toward the required three runs; a replacement run is required.
+  metadata) remain in the results and count as failures; they are not silently dropped.
 - **Inconclusive verification outcomes** are excluded from the reproduction denominator but are
   always reported, and count as not confirmed in the candidate confirmation rate. If more than
-  10% of a run's candidates are `inconclusive`, the run is flagged unreliable and qualification
-  requires a replacement run.
+  10% of a run's candidates are `inconclusive`, the run is flagged unreliable; it stays in the
+  results and qualification fails unless the batch still satisfies acceptance criteria without
+  excluding it.
 - Clean-environment confirmed findings follow the adjudication and remediation rule in §2.2.
 
 ---
@@ -684,7 +737,11 @@ Recorded-provider fixtures are **never** presented as evidence of genuine autono
   consumed; never used as discovery evidence.
 - **Security suite (automated):** unauthorized navigation, DNS rebinding, prompt injection,
   destructive actions, sensitive evidence leakage, worker crashes, duplicate delivery, stale
-  writes, cancellation, budget exhaustion, benchmark-control unreachability.
+  writes, cancellation, budget exhaustion, benchmark-control unreachability, and verification
+  that the browser process cannot read inference credentials or reach internal infrastructure
+  (enforceable process/network boundary, not merely context isolation).
+- **Verification determinism:** replay outcomes are reproduced identically with model assistance
+  disabled, proving confirmation never depends on model judgment.
 - **End-to-end:** Compose stack against both demo modes; acceptance thresholds asserted for
   release qualification.
 
@@ -739,18 +796,30 @@ approved acceptance criterion.
    prerequisites, not architectural blockers.
 2. **Models per role:** configured via environment — `MODEL_EXPLORE`, `MODEL_FUNCTIONAL`,
    `MODEL_VERIFY`. Verification may use a different model. No model is hard-coded.
-3. **Provisional execution budgets** (configurable, validated by baseline data): per-run
-   inference budget $3.00; wall-clock limit 20 minutes; max 200 actions and 50 pages per agent;
-   ≥ 30% of run budget reserved for verification. These are defaults, not commercial targets.
+3. **Configurable execution defaults** (provisional until validated by live evaluation):
+   - maximum inference cost per run: **$2.00**;
+   - maximum daily inference expenditure: **$20.00**;
+   - maximum run duration: **15 minutes**;
+   - maximum concurrent runs: **2**;
+   - concurrent discovery agents per run: **2**;
+   - maximum browser actions per agent: **100**;
+   - verification attempts per finding: **2**;
+   - maximum execution recovery attempts: **2**;
+   - retained defaults: **50 pages per agent** and **30% verification budget reserve**.
+   These are engineering defaults, not commercial targets.
 4. **Adjudication:** an internal CLI records adjudication outcomes (PTP / NVF / FP / PA) against
    a finding id with reviewer identity and notes. No adjudication UI in the MVP.
 5. **Demo-app authentication:** deterministic synthetic test accounts seeded per environment;
    credentials are provided to agents only through the run's authorized target configuration.
-6. **Retention:** configurable; defaults — artifacts 30 days, benchmark data 180 days, run and
-   finding records retained until manually purged.
+6. **Retention:** configurable; defaults — evidence artifacts 30 days; run records, findings and
+   reports 90 days; benchmark results and adjudication records 180 days. Historical benchmark
+   results are immutable for their retention period (§12).
 7. **Logits integration:** deferred. Only the provider interface and capability-detection
    contract are implemented; no adapter ships in the MVP.
 8. **Marketing page:** resolved — outside `apps/web`, within the existing Fynryx website.
+9. **Thresholds and capacity are provisional:** benchmark thresholds, execution budgets, and
+   infrastructure capacity are engineering targets to be validated by implementation and live
+   evaluation; changes require a recorded decision.
 
 ---
 
