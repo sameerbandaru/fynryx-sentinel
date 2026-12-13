@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fynryx.dev/contracts/v1/contracts.json",
+  "title": "Contracts",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "ElementLocator": {
+      "title": "ElementLocator",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy"],
+      "properties": {
+        "strategy": {"type": "string", "enum": ["role_name", "test_id", "css_fingerprint"]},
+        "role": {"type": "string"},
+        "name": {"type": "string"},
+        "test_id": {"type": "string"},
+        "css": {"type": "string"},
+        "fingerprint": {"type": "string"}
+      }
+    },
+    "ObservableAssertion": {
+      "title": "ObservableAssertion",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "expected"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["TEXT_CONTAINS", "ELEMENT_PRESENT", "ELEMENT_ABSENT", "HTTP_STATUS", "CONSOLE_ERROR", "RESPONSE_BODY_CONTAINS"]
+        },
+        "target": {"type": "string", "minLength": 1},
+        "expected": {"type": "string", "minLength": 1},
+        "actual": {"type": ["string", "null"]}
+      }
+    },
+    "ActionStep": {
+      "title": "ActionStep",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "params", "locator", "preconditions"],
+      "properties": {
+        "tool": {"type": "string"},
+        "params": {"type": "object"},
+        "locator": {"$ref": "#/$defs/ElementLocator"},
+        "preconditions": {"type": "object"},
+        "state_ref": {"type": ["string", "null"]}
+      }
+    },
+    "JourneyTrace": {
+      "title": "JourneyTrace",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps", "routes"],
+      "properties": {
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/ActionStep"}},
+        "routes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "FindingCandidate": {
+      "title": "FindingCandidate",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "title", "expected", "actual", "assertion", "trace"],
+      "properties": {
+        "category": {"type": "string"},
+        "title": {"type": "string"},
+        "expected": {"type": "string"},
+        "actual": {"type": "string"},
+        "assertion": {"$ref": "#/$defs/ObservableAssertion"},
+        "trace": {"type": "array", "items": {"$ref": "#/$defs/ActionStep"}},
+        "routes": {"type": "array", "items": {"type": "string"}, "default": []},
+        "failure_signature": {"type": "string", "default": ""}
+      }
+    },
+    "Finding": {
+      "title": "Finding",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "run_id", "fingerprint", "category", "title", "severity", "confidence",
+        "verification_status", "evidence_completeness", "release_eligible",
+        "expected", "actual", "routes", "elements", "failure_signature"
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "run_id": {"type": "string"},
+        "fingerprint": {"type": "string"},
+        "category": {"type": "string"},
+        "title": {"type": "string"},
+        "severity": {"type": "string"},
+        "confidence": {"type": "number"},
+        "verification_status": {"type": "string"},
+        "evidence_completeness": {"type": "string"},
+        "release_eligible": {"type": "boolean"},
+        "expected": {"type": "string"},
+        "actual": {"type": "string"},
+        "routes": {"type": "array", "items": {"type": "string"}},
+        "elements": {"type": "array", "items": {"type": "string"}},
+        "failure_signature": {"type": "string"}
+      }
+    },
+    "RunPolicySnapshot": {
+      "title": "RunPolicySnapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authorized_domains", "mode", "budget", "redaction_policy_version", "policy_epoch"],
+      "properties": {
+        "authorized_domains": {"type": "array", "items": {"type": "string"}},
+        "mode": {"type": "string"},
+        "budget": {"type": "object"},
+        "redaction_policy_version": {"type": "string"},
+        "policy_epoch": {"type": "integer"}
+      }
+    },
+    "InferenceUsage": {
+      "title": "InferenceUsage",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens", "output_tokens"],
+      "properties": {
+        "input_tokens": {"type": "integer", "minimum": 0},
+        "output_tokens": {"type": "integer", "minimum": 0}
+      }
+    },
+    "InferenceRequest": {
+      "title": "InferenceRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["messages", "model"],
+      "properties": {
+        "messages": {"type": "array", "items": {"type": "object"}},
+        "model": {"type": "string"},
+        "tools": {"type": "array", "items": {"type": "object"}},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "response_format": {"type": ["object", "null"]},
+        "images": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "InferenceResponse": {
+      "title": "InferenceResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content", "usage"],
+      "properties": {
+        "content": {"type": "string"},
+        "tool_calls": {"type": "array", "items": {"type": "object"}},
+        "usage": {"$ref": "#/$defs/InferenceUsage"},
+        "finish_reason": {"type": ["string", "null"]}
+      }
+    },
+    "ProviderCapabilities": {
+      "title": "ProviderCapabilities",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_calling", "structured_output", "vision", "max_context"],
+      "properties": {
+        "tool_calling": {"type": "boolean"},
+        "structured_output": {"type": "boolean"},
+        "vision": {"type": "boolean"},
+        "max_context": {"type": "integer", "minimum": 1}
+      }
+    },
+    "BudgetReservation": {
+      "title": "BudgetReservation",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run_id", "kind", "state", "estimated"],
+      "properties": {
+        "id": {"type": "string"},
+        "run_id": {"type": "string"},
+        "kind": {"type": "string"},
+        "state": {"type": "string"},
+        "estimated": {"type": "integer", "minimum": 0},
+        "actual": {"type": ["integer", "null"]},
+        "expires_at": {"type": ["string", "null"]}
+      }
+    },
+    "VerificationAttempt": {
+      "title": "VerificationAttempt",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "finding_id", "attempt_no", "outcome", "assertion_results"],
+      "properties": {
+        "id": {"type": "string"},
+        "finding_id": {"type": "string"},
+        "attempt_no": {"type": "integer", "minimum": 1},
+        "outcome": {"type": "string"},
+        "assertion_results": {"type": "object"}
+      }
+    },
+    "RunReport": {
+      "title": "RunReport",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run_id", "version", "status", "snapshot"],
+      "properties": {
+        "id": {"type": "string"},
+        "run_id": {"type": "string"},
+        "version": {"type": "integer", "minimum": 1},
+        "status": {"type": "string"},
+        "snapshot": {"type": "object"},
+        "generated_at": {"type": ["string", "null"]}
+      }
+    },
+    "AgentAction": {
+      "title": "AgentAction",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "params"],
+      "properties": {
+        "tool": {"type": "string"},
+        "params": {"type": "object"},
+        "assertion": {"anyOf": [{"$ref": "#/$defs/ObservableAssertion"}, {"type": "null"}]}
+      }
+    },
+    "Session": {
+      "title": "Session",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "user_id", "token_hash", "expires_at"],
+      "properties": {
+        "id": {"type": "string"},
+        "user_id": {"type": "string"},
+        "token_hash": {"type": "string"},
+        "csrf_secret_hash": {"type": ["string", "null"]},
+        "created_at": {"type": ["string", "null"]},
+        "last_seen_at": {"type": ["string", "null"]},
+        "expires_at": {"type": "string"},
+        "revoked_at": {"type": ["string", "null"]}
+      }
+    },
+    "AuthorizationTarget": {
+      "title": "AuthorizationTarget",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "project_id", "url_pattern", "mode", "active"],
+      "properties": {
+        "id": {"type": "string"},
+        "project_id": {"type": "string"},
+        "url_pattern": {"type": "string"},
+        "mode": {"type": "string"},
+        "approved_by": {"type": ["string", "null"]},
+        "approved_at": {"type": ["string", "null"]},
+        "expires_at": {"type": ["string", "null"]},
+        "revoked_at": {"type": ["string", "null"]},
+        "revoked_by": {"type": ["string", "null"]},
+        "active": {"type": "boolean"}
+      }
+    },
+    "DailySpend": {
+      "title": "DailySpend",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spend_date", "spent_units", "reserved_units", "limit_units"],
+      "properties": {
+        "spend_date": {"type": "string"},
+        "spent_units": {"type": "integer", "minimum": 0},
+        "reserved_units": {"type": "integer", "minimum": 0},
+        "limit_units": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

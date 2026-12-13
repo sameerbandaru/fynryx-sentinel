@@ -1,0 +1,79 @@
+from enum import StrEnum
+
+
+class RunState(StrEnum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    VERIFYING = "VERIFYING"
+    FINALIZING = "FINALIZING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    TIMED_OUT = "TIMED_OUT"
+    BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
+
+
+class TerminationReason(StrEnum):
+    USER_CANCELLED = "USER_CANCELLED"
+    AUTHORIZATION_REVOKED = "AUTHORIZATION_REVOKED"
+    TIMED_OUT = "TIMED_OUT"
+    BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
+    WORKER_FAILURE = "WORKER_FAILURE"
+    MAX_RECOVERY_ATTEMPTS = "MAX_RECOVERY_ATTEMPTS"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+class VerificationStatus(StrEnum):
+    CONFIRMED = "CONFIRMED"
+    INTERMITTENT = "INTERMITTENT"
+    UNVERIFIED = "UNVERIFIED"
+    INCONCLUSIVE = "INCONCLUSIVE"
+
+
+class EvidenceCompleteness(StrEnum):
+    COMPLETE = "COMPLETE"
+    INCOMPLETE = "INCOMPLETE"
+
+
+class FindingCategory(StrEnum):
+    FUNCTIONAL = "FUNCTIONAL"
+    CONSOLE_NETWORK = "CONSOLE_NETWORK"
+    VALIDATION_UX = "VALIDATION_UX"
+
+
+class ExecutionMode(StrEnum):
+    OBSERVE = "OBSERVE"
+    SAFE_TEST = "SAFE_TEST"
+    SANDBOX = "SANDBOX"
+
+
+class AgentRole(StrEnum):
+    EXPLORER = "EXPLORER"
+    FUNCTIONAL = "FUNCTIONAL"
+
+
+class JourneyStatus(StrEnum):
+    DISCOVERED = "DISCOVERED"
+    CLAIMED = "CLAIMED"
+    TESTED = "TESTED"
+
+
+class RedactionStatus(StrEnum):
+    CLEAN = "CLEAN"
+    REDACTED = "REDACTED"
+    WITHHELD = "WITHHELD"
+
+
+class BudgetState(StrEnum):
+    RESERVED = "RESERVED"
+    DISPATCHED = "DISPATCHED"
+    SETTLED = "SETTLED"
+    RELEASED = "RELEASED"
+    UNCERTAIN = "UNCERTAIN"
+
+
+class AdjudicationOutcome(StrEnum):
+    PTP = "PTP"
+    NVF = "NVF"
+    FP = "FP"
+    PA = "PA"
