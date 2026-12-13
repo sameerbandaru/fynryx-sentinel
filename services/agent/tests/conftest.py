@@ -1,13 +1,25 @@
 import json
+import os
+from types import SimpleNamespace
+
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql+psycopg://postgres:postgres@localhost:55432/sentinel_test",
+)
 
 import pytest
 from browser.interface import PageState
+from sqlalchemy import create_engine, text as sql_text
+from sqlalchemy.orm import sessionmaker
 from fynryx_contracts import (
     AgentAction,
     ExecutionMode,
     InferenceRequest,
     InferenceResponse,
     InferenceUsage,
+    FindingCandidate,
+    FindingCategory,
+    JourneyTrace,
     ObservableAssertion,
     RunPolicySnapshot,
 )
@@ -141,3 +153,82 @@ class FakeCtx:
 @pytest.fixture
 def fake_ctx():
     return FakeCtx()
+
+
+def trace(route):
+    return JourneyTrace(steps=[], routes=[route])
+
+
+def candidate(route, target, expected, actual):
+    return FindingCandidate(
+        category=FindingCategory.FUNCTIONAL,
+        title=f"{target} is wrong",
+        expected=expected,
+        actual=actual,
+        assertion=ObservableAssertion(kind="TEXT_CONTAINS", target=target, expected=expected),
+        trace=[],
+        routes=[route],
+        failure_signature=f"{target}:{expected}:{actual}",
+    )
+
+
+class TextSession:
+    def __init__(self, session):
+        self._session = session
+
+    def execute(self, statement, params=None):
+        if isinstance(statement, str):
+            statement = sql_text(statement)
+        return self._session.execute(statement, params or {})
+
+    def scalar(self, statement, params=None):
+        return self.execute(statement, params).scalar()
+
+    def commit(self):
+        return self._session.commit()
+
+    def __getattr__(self, name):
+        return getattr(self._session, name)
+
+
+_SCHEMA_READY = False
+
+
+@pytest.fixture
+def db():
+    global _SCHEMA_READY
+    from db.models import Base
+
+    engine = create_engine(os.environ["DATABASE_URL"])
+    if not _SCHEMA_READY:
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+        _SCHEMA_READY = True
+    with engine.begin() as conn:
+        tables = ", ".join(Base.metadata.tables)
+        conn.execute(sql_text(f"truncate {tables} restart identity cascade"))
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    wrapped = TextSession(session)
+    try:
+        yield wrapped
+        session.commit()
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@pytest.fixture
+def lease(db):
+    from leases import claim
+
+    project_id = db.scalar(
+        "insert into projects (id, name) values (gen_random_uuid(), 'agent') returning id"
+    )
+    run_id = db.scalar(
+        """insert into runs (id, project_id, target_url, objective, state, policy_snapshot)
+           values (gen_random_uuid(), :p, 'http://demo-booking', 'test', 'RUNNING', '{}'::jsonb)
+           returning id""",
+        {"p": project_id},
+    )
+    db.commit()
+    return claim(db, run_id, "worker-1")
