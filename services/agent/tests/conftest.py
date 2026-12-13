@@ -22,6 +22,7 @@ from fynryx_contracts import (
     JourneyTrace,
     ObservableAssertion,
     RunPolicySnapshot,
+    VerificationStatus,
 )
 
 
@@ -163,6 +164,47 @@ class FakeCtx:
 @pytest.fixture
 def fake_ctx():
     return FakeCtx()
+
+
+def _artifact(status="CLEAN"):
+    return SimpleNamespace(redaction_status=status)
+
+
+def _complete_evidence():
+    return {
+        "screenshot": _artifact(),
+        "trace": _artifact(),
+        "action_log": _artifact(),
+        "verification_attempts": _artifact(),
+    }
+
+
+@pytest.fixture
+def confirmed_finding():
+    return SimpleNamespace(
+        evidence=_complete_evidence(),
+        verification_status=VerificationStatus.CONFIRMED,
+        evidence_completeness=None,
+        release_eligible=False,
+    )
+
+
+@pytest.fixture
+def withheld():
+    return _artifact("WITHHELD")
+
+
+@pytest.fixture
+def findings():
+    complete = SimpleNamespace(
+        evidence=_complete_evidence(),
+        verification_status=VerificationStatus.CONFIRMED,
+    )
+    incomplete = SimpleNamespace(
+        evidence={**_complete_evidence(), "screenshot": None},
+        verification_status=VerificationStatus.CONFIRMED,
+    )
+    return [complete, incomplete]
 
 
 class FakeLocator:
