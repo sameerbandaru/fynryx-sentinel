@@ -1,0 +1,75 @@
+# --- Environment & secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials/
+
+# --- Node / Next.js ---
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# --- Playwright / browser artifacts ---
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+playwright/.cache/
+browser-data/
+screenshots/
+traces/
+*.har
+
+# --- Local infrastructure volumes ---
+data/
+pgdata/
+redisdata/
+miniodata/
+uploads/
+artifacts/
+volumes/
+
+# --- Logs & runtime ---
+logs/
+*.log
+*.pid
+tmp/
+temp/
+scratch/
+
+# --- Test / benchmark outputs ---
+benchmark-results/
+benchmarks/results/
+*.benchmark.json
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Claude Code local files ---
+.claude/settings.local.json
