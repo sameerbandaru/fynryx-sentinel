@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.4
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-sentinel}
@@ -14,7 +14,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:7
+    image: redis:7.4.1
     networks: [internal]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -101,7 +101,7 @@ services:
     networks: [internal]
 
   proxy:
-    image: caddy:2
+    image: caddy:2.8.4
     ports: ["80:80", "443:443"]
     volumes:
       - ./infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro
