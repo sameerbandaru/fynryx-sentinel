@@ -1,0 +1,24 @@
+[project]
+name = "fynryx-sentinel"
+version = "0.0.0"
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.uv.workspace]
+members = ["services/*", "packages/contracts"]
+
+[tool.pytest.ini_options]
+testpaths = ["services", "tests", "benchmarks"]
+pythonpath = [
+    "services/api",
+    "services/orchestrator",
+    "services/agent",
+    "packages/contracts/python",
+]
+asyncio_mode = "auto"

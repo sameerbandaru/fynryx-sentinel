@@ -1,0 +1,10 @@
+[project]
+name = "fynryx-sentinel-agent"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "playwright>=1.49,<2",
+  "httpx>=0.28,<1",
+  "pydantic>=2.9,<3",
+  "sqlalchemy>=2.0,<3",
+]

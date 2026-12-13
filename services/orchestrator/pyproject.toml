@@ -1,0 +1,9 @@
+[project]
+name = "fynryx-sentinel-orchestrator"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "sqlalchemy>=2.0,<3",
+  "psycopg[binary]>=3.2,<4",
+  "redis>=5.2,<6",
+]
