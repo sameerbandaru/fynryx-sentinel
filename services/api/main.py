@@ -1,8 +1,11 @@
+import os
+
 from auth.csrf import verify_csrf
 from auth.sessions import load_session
 from db.session import SessionLocal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from middleware.limits import RateLimiter
 from routes.artifacts import router as artifacts_router
 from routes.auth import COOKIE, CSRF_COOKIE
 from routes.auth import router as auth_router
@@ -19,6 +22,15 @@ app.include_router(artifacts_router)
 
 CSRF_EXEMPT = {"/auth/login", "/auth/logout"}
 PROTECTED_PREFIXES = ("/runs", "/findings", "/artifacts")
+RATE_LIMITER = RateLimiter(int(os.environ.get("RATE_LIMIT_PER_MINUTE", "600")))
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    key = request.client.host if request.client else "unknown"
+    if not RATE_LIMITER.allow(key):
+        return JSONResponse({"detail": "rate limit exceeded"}, status_code=429)
+    return await call_next(request)
 
 
 @app.middleware("http")

@@ -1,7 +1,7 @@
 from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from services.runs import AuthorizationError, create_run, serialize_run
+from services.runs import AdmissionError, AuthorizationError, create_run, serialize_run
 from sqlalchemy import text
 
 router = APIRouter()
@@ -27,7 +27,7 @@ def create(payload: RunIn, request: Request):
                 payload.budget,
             )
             db.commit()
-        except AuthorizationError as exc:
+        except (AuthorizationError, AdmissionError) as exc:
             db.rollback()
             raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     return serialize_run(run)

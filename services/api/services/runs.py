@@ -1,4 +1,5 @@
 import json
+import os
 
 from sentinel_runtime.outbox import enqueue
 from sqlalchemy import text
@@ -13,6 +14,29 @@ class AuthorizationError(Exception):
         self.status = status
 
 
+class AdmissionError(Exception):
+    status = 429
+
+
+def admit(db) -> None:
+    daily_limit = int(os.environ.get("DAILY_BUDGET_UNITS", "2000"))
+    spend = db.execute(
+        text(
+            "select spent_units + reserved_units from daily_spend where spend_date=current_date"
+        )
+    ).scalar() or 0
+    if spend >= daily_limit:
+        raise AdmissionError("daily inference budget exhausted")
+    active = db.execute(
+        text(
+            """select count(*) from runs
+               where state in ('QUEUED','RUNNING','VERIFYING','FINALIZING')"""
+        )
+    ).scalar() or 0
+    if active >= int(os.environ.get("MAX_CONCURRENT_RUNS", "2")):
+        raise AdmissionError("maximum concurrent runs reached")
+
+
 def _default_project(db):
     project_id = db.execute(
         text("select id from projects order by created_at limit 1")
@@ -25,6 +49,7 @@ def _default_project(db):
 
 
 def create_run(db, user_id, target_url, objective, mode=None, budget=None):
+    admit(db)
     target = db.execute(
         text(
             """select id, url_pattern, mode,
