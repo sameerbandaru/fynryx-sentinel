@@ -63,6 +63,15 @@ def _host_allowed(host, policy):
     return False
 
 
+def _is_controlled_route(host, policy):
+    """Single-label allowlisted hosts (localhost, demo-booking) are controlled routes.
+
+    They legitimately resolve to private addresses inside the deployment. FQDNs in the
+    allowlist get no exemption, so DNS rebinding to a private address still fails.
+    """
+    return "." not in host and _host_allowed(host, policy)
+
+
 def validate_url(url, policy, resolver=None):
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"}:
@@ -84,6 +93,8 @@ def validate_url(url, policy, resolver=None):
         addresses = resolver(host)
     except socket.gaierror:
         # Authorized internal routes may not be publicly resolvable.
+        return
+    if _is_controlled_route(host, policy):
         return
     for address in addresses:
         ip = _parse_ip(address)

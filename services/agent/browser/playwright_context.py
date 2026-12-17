@@ -1,0 +1,232 @@
+"""Production Playwright-backed browser context.
+
+Implements the frozen BrowserContext protocol against a real Chromium page.
+Network policy is enforced twice: Playwright route interception and the SSRF
+validator. Neither layer may silently fall back to a fake.
+"""
+
+from urllib.parse import urljoin, urlsplit
+
+from security.ssrf import ForbiddenURL, validate_url
+
+from browser.interface import ActionResult, PageState
+from browser.locators import LocatorError, resolve_locator
+
+MAX_EVENTS = 20
+ACTION_TIMEOUT_MS = 5000
+
+_COLLECT_JS = """() => {
+  const out = {};
+  document.querySelectorAll('[data-testid]').forEach((el) => {
+    out[el.getAttribute('data-testid')] = el.innerText || el.value || '';
+  });
+  document.querySelectorAll('[id]').forEach((el) => {
+    if (!(el.id in out)) out[el.id] = el.innerText || el.value || '';
+  });
+  out.title = document.title;
+  return out;
+}"""
+
+_ARIA_JS = """() => {
+  const parts = [];
+  const walk = (el, depth) => {
+    const role = el.getAttribute && el.getAttribute('role');
+    const label = el.getAttribute && (el.getAttribute('aria-label') || el.innerText || '');
+    if (role || el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT') {
+      parts.push(' '.repeat(depth) + (role || el.tagName.toLowerCase()) + ' ' +
+        String(label).trim().split('\\n')[0].slice(0, 80));
+    }
+    for (const child of el.children || []) walk(child, depth + 1);
+  };
+  walk(document.body, 0);
+  return parts.join('\\n');
+}"""
+
+
+class ExecutionLimit(RuntimeError):
+    pass
+
+
+class PlaywrightContext:
+    def __init__(self, page, policy, limits, verifier_token=None, reset_url=None):
+        self._page = page
+        self._policy = policy
+        self._limits = limits
+        self._verifier_token = verifier_token
+        self._reset_url = reset_url
+        self._actions = 0
+        self._console: list[str] = []
+        self._network: list[dict] = []
+        self._install_capture()
+        self._install_network_policy()
+
+    # -- instrumentation ---------------------------------------------------
+    def _install_capture(self):
+        def on_console(message):
+            self._console.append(f"{message.type}: {message.text}")
+            del self._console[:-MAX_EVENTS]
+
+        def on_response(response):
+            if response.status >= 400:
+                self._network.append(
+                    {"url": response.url, "status": response.status}
+                )
+                del self._network[:-MAX_EVENTS]
+
+        self._page.on("console", on_console)
+        self._page.on("response", on_response)
+
+    def _install_network_policy(self):
+        def handler(route):
+            url = route.request.url
+            try:
+                validate_url(url, self._policy)
+            except ForbiddenURL:
+                route.abort()
+                return
+            route.continue_()
+
+        self._page.route("**/*", handler)
+
+    # -- protocol ------------------------------------------------------------
+    def observe(self) -> PageState:
+        try:
+            dom = self._page.evaluate(_COLLECT_JS) or {}
+        except Exception:
+            dom = {}
+        try:
+            dom["_aria"] = self._page.evaluate(_ARIA_JS) or ""
+        except Exception:
+            dom["_aria"] = ""
+        return PageState(
+            url=self._page.url,
+            dom=dom,
+            console=list(self._console),
+            network=list(self._network),
+        )
+
+    def act(self, action) -> ActionResult:
+        self._actions += 1
+        if self._actions > self._limits.get("max_actions", 100):
+            raise ExecutionLimit("max browser actions exceeded")
+        try:
+            self._dispatch(action)
+            return ActionResult(
+                ok=True,
+                action=action.model_dump(),
+                state_hash=self.observe().state_hash(),
+            )
+        except ForbiddenURL as exc:
+            return ActionResult(
+                ok=False,
+                action=action.model_dump(),
+                state_hash=self.observe().state_hash(),
+                error=f"forbidden: {exc}",
+            )
+        except Exception as exc:  # locator/timeout/navigation failures are observations
+            return ActionResult(
+                ok=False,
+                action=action.model_dump(),
+                state_hash=self.observe().state_hash(),
+                error=f"{type(exc).__name__}: {exc}",
+            )
+
+    def reset_state(self, seed: int) -> None:
+        if self._reset_url and self._verifier_token:
+            self._page.request.post(
+                self._reset_url,
+                headers={"x-verifier-token": self._verifier_token},
+                data={"seed": seed},
+            )
+        self._page.context.clear_cookies()
+        try:
+            self._page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+        except Exception:
+            pass
+        self._page.reload(wait_until="domcontentloaded")
+
+    def close(self) -> None:
+        try:
+            self._page.context.close()
+        except Exception:
+            pass
+
+    def screenshot(self, mask_refs=None) -> bytes:
+        masks = []
+        passwords = self._page.locator('input[type="password"]')
+        if passwords.count():
+            masks.append(passwords)
+        return self._page.screenshot(mask=masks, timeout=ACTION_TIMEOUT_MS)
+
+    # -- tool dispatch ---------------------------------------------------------
+    def _dispatch(self, action):
+        params = action.params or {}
+        tool = action.tool
+        if tool == "navigate":
+            url = params.get("url", "")
+            if not urlsplit(url).scheme:
+                url = urljoin(self._page.url or "http://localhost/", url)
+            validate_url(url, self._policy)
+            self._page.goto(url, wait_until="domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+        elif tool == "snapshot":
+            self._page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+        elif tool in {"click", "type", "select_option", "press_key", "extract"}:
+            self._act_on_ref(action)
+        elif tool == "scroll":
+            direction = params.get("direction", "down")
+            amount = int(params.get("amount", 300))
+            delta = amount if direction == "down" else -amount
+            self._page.mouse.wheel(0, delta)
+        elif tool == "wait_for":
+            timeout = int(params.get("timeout_ms", ACTION_TIMEOUT_MS))
+            self._page.wait_for_timeout(min(timeout, ACTION_TIMEOUT_MS))
+        elif tool == "assert":
+            # Assertions are evaluated by the verifier; the engine only records state.
+            self.observe()
+        elif tool == "screenshot":
+            self.screenshot(params.get("mask_refs"))
+        elif tool == "finish":
+            return
+        else:
+            raise ValueError(f"unknown tool {tool}")
+
+    def _resolve_ref(self, ref):
+        # Refs produced by the agent are names from the latest snapshot.
+        for strategy in (
+            {"strategy": "test_id", "test_id": ref},
+            {"strategy": "role_name", "role": "button", "name": ref},
+            {"strategy": "role_name", "role": "textbox", "name": ref},
+            {"strategy": "role_name", "role": "link", "name": ref},
+            {"strategy": "css_fingerprint", "css": f"#{ref}", "fingerprint": ""},
+        ):
+            try:
+                if strategy["strategy"] == "css_fingerprint":
+                    found = self._page.locator(strategy["css"])
+                    if found.count() == 1:
+                        return found
+                    continue
+                return resolve_locator(self._page, strategy)
+            except (LocatorError, KeyError):
+                continue
+        raise LocatorError(f"ref {ref!r} could not be resolved uniquely")
+
+    def _act_on_ref(self, action):
+        params = action.params or {}
+        ref = params.get("ref", "")
+        locator = self._resolve_ref(ref)
+        if action.tool == "click":
+            locator.click(timeout=ACTION_TIMEOUT_MS)
+        elif action.tool == "type":
+            locator.fill(str(params.get("text", "")), timeout=ACTION_TIMEOUT_MS)
+            if params.get("submit"):
+                locator.press("Enter")
+        elif action.tool == "select_option":
+            locator.select_option(value=str(params.get("value", "")), timeout=ACTION_TIMEOUT_MS)
+        elif action.tool == "press_key":
+            self._page.keyboard.press(str(params.get("key", "Enter")))
+        elif action.tool == "extract":
+            attribute = params.get("attribute")
+            if attribute:
+                locator.get_attribute(attribute)
+            else:
+                locator.inner_text(timeout=ACTION_TIMEOUT_MS)
