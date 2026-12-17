@@ -72,6 +72,7 @@ def create_run(db, user_id, target_url, objective, mode=None, budget=None):
         "mode": mode or target.mode,
         "budget": budget or DEFAULT_BUDGET,
         "redaction_policy_version": REDACTION_POLICY_VERSION,
+        "policy_epoch": 1,
     }
     run = db.execute(
         text(

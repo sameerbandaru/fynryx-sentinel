@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 
 from sqlalchemy import text
@@ -17,6 +18,14 @@ class BudgetExceeded(RuntimeError):
 
 
 def reserve(session, run_id, kind, max_cost_units):
+    session.execute(
+        text(
+            """insert into daily_spend (spend_date, spent_units, reserved_units, limit_units)
+               values (current_date, 0, 0, :limit)
+               on conflict (spend_date) do nothing"""
+        ),
+        {"limit": int(os.environ.get("DAILY_BUDGET_UNITS", "2000"))},
+    )
     spend = session.execute(
         text(
             """
