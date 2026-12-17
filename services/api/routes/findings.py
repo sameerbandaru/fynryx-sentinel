@@ -49,6 +49,47 @@ def get_finding(finding_id: str):
             text(f"select {_COLUMNS} from findings where id = cast(:id as uuid)"),
             {"id": finding_id},
         ).first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="finding not found")
-    return serialize(row)
+        if row is None:
+            raise HTTPException(status_code=404, detail="finding not found")
+        evidence = db.execute(
+            text(
+                """select e.role, a.id as artifact_id, a.kind, a.content_type,
+                          a.redaction_status, a.expires_at
+                   from finding_evidence e
+                   join artifacts a on a.id = e.artifact_id
+                   where e.finding_id = cast(:id as uuid)
+                   order by e.role"""
+            ),
+            {"id": finding_id},
+        ).fetchall()
+        attempts = db.execute(
+            text(
+                """select attempt_no, outcome, assertion_results, finished_at
+                   from verification_attempts
+                   where finding_id = cast(:id as uuid)
+                   order by attempt_no"""
+            ),
+            {"id": finding_id},
+        ).fetchall()
+    body = serialize(row)
+    body["evidence"] = [
+        {
+            "role": item.role,
+            "artifact_id": str(item.artifact_id),
+            "kind": item.kind,
+            "content_type": item.content_type,
+            "redaction_status": item.redaction_status,
+            "expires_at": item.expires_at.isoformat() if item.expires_at else None,
+        }
+        for item in evidence
+    ]
+    body["verification_attempts"] = [
+        {
+            "attempt_no": item.attempt_no,
+            "outcome": item.outcome,
+            "assertion_results": item.assertion_results,
+            "finished_at": item.finished_at.isoformat() if item.finished_at else None,
+        }
+        for item in attempts
+    ]
+    return body

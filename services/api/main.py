@@ -12,6 +12,7 @@ from routes.auth import router as auth_router
 from routes.findings import router as findings_router
 from routes.health import router as health_router
 from routes.progress import router as progress_router
+from routes.reports import router as reports_router
 from routes.runs import router as runs_router
 
 app = FastAPI(title="Fynryx Sentinel API")
@@ -20,6 +21,7 @@ app.include_router(health_router)
 app.include_router(runs_router)
 app.include_router(findings_router)
 app.include_router(progress_router)
+app.include_router(reports_router)
 app.include_router(artifacts_router)
 
 CSRF_EXEMPT = {"/auth/login", "/auth/logout"}

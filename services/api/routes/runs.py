@@ -60,15 +60,39 @@ def get_run(run_id: str):
 @router.post("/runs/{run_id}/cancel")
 def cancel_run(run_id: str):
     with SessionLocal() as db:
-        updated = db.execute(
+        row = db.execute(
             text(
-                """update runs set cancel_requested=true
-                   where id = cast(:id as uuid) and finished_at is null
-                   returning id"""
+                """select id, state from runs
+                   where id = cast(:id as uuid) and finished_at is null"""
             ),
             {"id": run_id},
         ).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="run not found")
+        if row.state == "QUEUED":
+            # A queued run has no active worker; cancel it immediately.
+            db.execute(
+                text(
+                    """update runs
+                       set cancel_requested=true, state='CANCELLED',
+                           termination_reason='USER_CANCELLED', finished_at=now()
+                       where id = cast(:id as uuid) and state='QUEUED'"""
+                ),
+                {"id": run_id},
+            )
+            db.execute(
+                text(
+                    """insert into run_transitions
+                       (id, run_id, from_state, to_state, reason, actor)
+                       values (gen_random_uuid(), cast(:id as uuid),
+                               'QUEUED', 'CANCELLED', 'USER_CANCELLED', 'api')"""
+                ),
+                {"id": run_id},
+            )
+        else:
+            db.execute(
+                text("update runs set cancel_requested=true where id = cast(:id as uuid)"),
+                {"id": run_id},
+            )
         db.commit()
-    if updated is None:
-        raise HTTPException(status_code=404, detail="run not found")
     return {"ok": True}
