@@ -1,20 +1,10 @@
-import time
+"""Script entrypoint for the production orchestrator worker.
 
-from db.session import SessionLocal
-from sentinel_runtime.outbox import publish_pending
+Implementation lives in ``orchestrator_loop`` so tests can import it unambiguously
+without colliding with ``services/agent/worker.py``.
+"""
 
-
-def publish(event):
-    print({"event": event["type"], "aggregate": event["payload"].get("run_id")}, flush=True)
-
-
-def main() -> None:
-    while True:
-        with SessionLocal() as db:
-            publish_pending(db, publish)
-            db.commit()
-        time.sleep(1)
-
+from orchestrator_loop import main
 
 if __name__ == "__main__":
     main()

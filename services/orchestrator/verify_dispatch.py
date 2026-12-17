@@ -4,6 +4,9 @@ from sqlalchemy import text
 
 
 def enqueue_verification(db, enqueue_job, run_id) -> int:
+    attempt_id = db.execute(
+        text("select attempt_id from runs where id=:r"), {"r": run_id}
+    ).scalar()
     rows = db.execute(
         text(
             """select f.id from findings f
@@ -20,7 +23,7 @@ def enqueue_verification(db, enqueue_job, run_id) -> int:
             {
                 "run_id": str(run_id),
                 "role": "VERIFIER",
-                "attempt_id": "",
+                "attempt_id": str(attempt_id) if attempt_id else "",
                 "kind": "VERIFY",
                 "payload": {"finding_id": str(row.id)},
             }

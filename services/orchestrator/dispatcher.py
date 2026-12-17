@@ -53,8 +53,8 @@ def dispatch_once(db, enqueue_job, worker_id="dispatcher") -> int:
         db.execute(
             text(
                 """insert into agent_executions
-                   (id, run_id, role, state, attempt_id)
-                   values (gen_random_uuid(), :r, :role, 'PENDING', :a)"""
+                   (id, run_id, role, state, attempt_id, usage)
+                   values (gen_random_uuid(), :r, :role, 'PENDING', :a, '{}'::jsonb)"""
             ),
             {"r": row.id, "role": role, "a": lease.attempt_id},
         )

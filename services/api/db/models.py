@@ -161,7 +161,7 @@ class AgentExecution(Base):
     state: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING", server_default="PENDING")
     attempt_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    usage: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     __table_args__ = (Index("ix_agent_executions_run", "run_id"),)
 
 
