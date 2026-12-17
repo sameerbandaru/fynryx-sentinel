@@ -31,4 +31,12 @@ def test_browser_service_is_restricted():
     browser = config["services"]["browser"]
     assert browser["read_only"] is True
     assert browser["user"] != "0"
-    assert browser["environment"] == {}
+    # Only the CDP token is injected; no provider, database, or session secrets.
+    assert set(browser["environment"]) == {"CDP_TOKEN"}
+
+
+def test_browser_cannot_join_the_internal_network():
+    config = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    browser = config["services"]["browser"]
+    assert browser["networks"] == ["egress"]
+    assert "internal" not in browser["networks"]

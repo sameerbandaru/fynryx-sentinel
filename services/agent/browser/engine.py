@@ -50,6 +50,7 @@ class PlaywrightEngine:
         reset_url: str | None = None,
     ):
         self._cdp_url = cdp_url or os.environ.get("BROWSER_CDP_URL")
+        self._cdp_token = os.environ.get("CDP_TOKEN")
         self._limits = limits or {}
         self._verifier_token = verifier_token or os.environ.get("VERIFIER_TOKEN")
         self._reset_url = reset_url or os.environ.get("DEMO_RESET_URL")
@@ -62,7 +63,10 @@ class PlaywrightEngine:
         self._playwright = _acquire_playwright()
         chromium = self._playwright.chromium
         if self._cdp_url:
-            self._browser = chromium.connect_over_cdp(self._cdp_url)
+            endpoint = self._cdp_url.rstrip("/")
+            if self._cdp_token and f"/{self._cdp_token}" not in endpoint:
+                endpoint = f"{endpoint}/{self._cdp_token}"
+            self._browser = chromium.connect_over_cdp(endpoint)
         else:
             self._browser = chromium.launch(headless=True)
         return self._browser

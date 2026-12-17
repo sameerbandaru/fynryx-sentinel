@@ -90,7 +90,8 @@ services:
     mem_limit: 2g
     cpus: "2.0"
     networks: [egress]
-    environment: {}
+    environment:
+      CDP_TOKEN: ${CDP_TOKEN:?set CDP_TOKEN}
 
   demo-booking:
     build:
