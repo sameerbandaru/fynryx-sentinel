@@ -31,10 +31,11 @@ def emit_candidate(db, lease, candidate):
             """insert into findings
                (id, run_id, fingerprint, category, title, severity, confidence,
                 verification_status, evidence_completeness, release_eligible,
-                expected, actual, routes, elements, failure_signature)
+                expected, actual, routes, elements, failure_signature, assertion)
                values (gen_random_uuid(), :run, :fp, :cat, :title, :sev, :conf,
                        'UNVERIFIED', 'INCOMPLETE', false, :exp, :act,
-                       cast(:routes as jsonb), cast(:els as jsonb), :sig)
+                       cast(:routes as jsonb), cast(:els as jsonb), :sig,
+                       cast(:assertion as jsonb))
                on conflict (run_id, fingerprint) do nothing"""
         ),
         {
@@ -49,5 +50,6 @@ def emit_candidate(db, lease, candidate):
             "routes": json.dumps(candidate.routes),
             "els": json.dumps([candidate.assertion.target]),
             "sig": candidate.failure_signature,
+            "assertion": json.dumps(candidate.assertion.model_dump(mode="json")),
         },
     )

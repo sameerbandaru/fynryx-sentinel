@@ -6,6 +6,6 @@ COPY packages ./packages
 
 RUN pip install --no-cache-dir sqlalchemy "psycopg[binary]" redis pydantic
 
-ENV PYTHONPATH=/app/services/orchestrator:/app/services/api:/app/packages/contracts/python
+ENV PYTHONPATH=/app/services/orchestrator:/app/services/api:/app/packages/contracts/python:/app/packages/runtime
 
 CMD ["python", "services/orchestrator/worker.py"]

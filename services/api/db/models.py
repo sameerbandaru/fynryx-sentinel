@@ -195,6 +195,7 @@ class Finding(Base):
     routes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     elements: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     failure_signature: Mapped[str] = mapped_column(String(128), nullable=False, default="", server_default="")
+    assertion: Mapped[dict | None] = mapped_column(JSONB)
     __table_args__ = (UniqueConstraint("run_id", "fingerprint"),)
 
 
