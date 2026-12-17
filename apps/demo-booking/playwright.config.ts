@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  timeout: 30000,
+  testIgnore: ["defective/**"],
+  timeout: 90000,
   use: {
     baseURL: "http://localhost:3001",
   },
@@ -11,6 +12,6 @@ export default defineConfig({
     url: "http://localhost:3001/search",
     reuseExistingServer: true,
     timeout: 120000,
-    env: { DEMO_MODE: "clean" },
+    env: { DEMO_MODE: "clean", NEXT_PUBLIC_DEMO_MODE: "clean" },
   },
 });

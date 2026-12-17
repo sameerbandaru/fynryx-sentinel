@@ -5,5 +5,12 @@ export async function POST(request: Request) {
   if (!process.env.VERIFIER_TOKEN || token !== process.env.VERIFIER_TOKEN) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-  return NextResponse.json({ ok: true, seed: 1 });
+  let seed = 1;
+  try {
+    const body = (await request.json()) as { seed?: unknown };
+    if (typeof body?.seed === "number") seed = body.seed;
+  } catch {
+    // No body or non-JSON body: keep the default seed.
+  }
+  return NextResponse.json({ ok: true, seed });
 }
