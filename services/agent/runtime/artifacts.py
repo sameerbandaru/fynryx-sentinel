@@ -72,7 +72,18 @@ def persist_candidate_evidence(
     store,
     policy_version: str = "v1",
 ) -> None:
-    """Store trace, action log, and masked screenshot for a newly emitted finding."""
+    """Store trace, action log, and masked screenshot for a newly emitted finding.
+
+    Idempotent across crash recovery: roles already linked to the finding are
+    left untouched so retries never duplicate evidence.
+    """
+    existing = {
+        row.role
+        for row in db.execute(
+            text("select role from finding_evidence where finding_id=cast(:f as uuid)"),
+            {"f": finding_id},
+        ).fetchall()
+    }
     steps = _step_dicts(candidate.trace)
     trace_bytes = json.dumps(steps).encode()
     action_log_bytes = json.dumps(
@@ -90,6 +101,8 @@ def persist_candidate_evidence(
             artifacts.append(("screenshot", "image/png", png))
 
     for kind, content_type, data in artifacts:
+        if kind in existing:
+            continue
         artifact_id = upload_artifact(
             db,
             store,

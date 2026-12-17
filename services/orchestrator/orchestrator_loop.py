@@ -14,6 +14,7 @@ from advance import advance_runs
 from consumer import consume
 from db.session import SessionLocal
 from dispatcher import dispatch_once
+from recovery import recover_expired
 from sentinel_runtime.logging import log_event
 from sentinel_runtime.outbox import publish_pending
 from supervisor import supervise_once
@@ -47,6 +48,7 @@ def run_once(db, client) -> bool:
         _handle_event(db, json.loads(raw), client)
         processed = True
     supervise_once(db)
+    recover_expired(db, lambda job: enqueue_job(client, job))
     advance_runs(db, lambda job: enqueue_job(client, job))
     db.commit()
     return processed or bool(published)

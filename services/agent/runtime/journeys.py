@@ -7,7 +7,10 @@ from sqlalchemy import text
 
 def assert_lease(db, lease):
     current = db.scalar(
-        "select 1 from runs where id=:id and attempt_id=:a",
+        text(
+            """select 1 from runs
+               where id=cast(:id as uuid) and attempt_id=cast(:a as uuid)"""
+        ),
         {"id": lease.run_id, "a": lease.attempt_id},
     )
     if not current:

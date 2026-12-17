@@ -74,11 +74,24 @@ def _set_execution_state(db, lease, role, state):
     )
 
 
+def _execution_state(db, lease, role):
+    return db.execute(
+        text(
+            """select state from agent_executions
+               where run_id=:r and role=:role and attempt_id=:a"""
+        ),
+        {"r": lease.run_id, "role": role, "a": lease.attempt_id},
+    ).scalar()
+
+
 def handle_job(db, job, engine, provider, store=None):
     run_id = job["run_id"]
     role = job["role"]
     worker_id = os.environ.get("WORKER_ID", "agent-1")
     lease = lease_for_job(db, job, worker_id)
+    if _execution_state(db, lease, role) in ("COMPLETED", "FAILED"):
+        # Duplicate delivery of a finished execution must not run it again.
+        return None
     heartbeat(db, lease)
     _set_execution_state(db, lease, role, "RUNNING")
 
@@ -149,6 +162,35 @@ def process_job(db, job, engine, provider, store):
     return handle_job(db, job, engine, provider, store)
 
 
+def consume_job(client, engine, provider, store, session_factory=SessionLocal) -> bool:
+    """Move one job to the processing list, execute it, then acknowledge it."""
+    raw_job = client.blmove(QUEUE, PROCESSING, timeout=5, src="LEFT", dest="RIGHT")
+    if raw_job is None:
+        return False
+    job = json.loads(raw_job)
+    try:
+        with session_factory() as db:
+            process_job(db, job, engine, provider, store)
+    except StaleWorkerError:
+        log_event("worker.stale_job", run_id=job.get("run_id"), role=job.get("role"))
+    except Exception as exc:
+        log_event(
+            "worker.job_failed",
+            run_id=job.get("run_id"),
+            role=job.get("role"),
+            error=str(exc),
+        )
+        raise
+    client.lrem(PROCESSING, 1, raw_job)
+    log_event(
+        "worker.job_done",
+        run_id=job.get("run_id"),
+        role=job.get("role"),
+        kind=job.get("kind"),
+    )
+    return True
+
+
 def main() -> None:
     client = redis.Redis.from_url(
         os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
@@ -161,34 +203,7 @@ def main() -> None:
     log_event("worker.started", queue=QUEUE)
     try:
         while True:
-            raw_job = client.brpoplpush(QUEUE, PROCESSING, timeout=5)
-            if raw_job is None:
-                continue
-            job = json.loads(raw_job)
-            try:
-                with SessionLocal() as db:
-                    process_job(db, job, engine, provider, store)
-            except StaleWorkerError:
-                log_event(
-                    "worker.stale_job",
-                    run_id=job.get("run_id"),
-                    role=job.get("role"),
-                )
-            except Exception as exc:
-                log_event(
-                    "worker.job_failed",
-                    run_id=job.get("run_id"),
-                    role=job.get("role"),
-                    error=str(exc),
-                )
-                raise
-            client.lrem(PROCESSING, 1, raw_job)
-            log_event(
-                "worker.job_done",
-                run_id=job.get("run_id"),
-                role=job.get("role"),
-                kind=job.get("kind"),
-            )
+            consume_job(client, engine, provider, store)
     except KeyboardInterrupt:
         pass
     finally:

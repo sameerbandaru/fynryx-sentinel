@@ -25,7 +25,7 @@ def fingerprint(candidate) -> str:
 
 
 def emit_candidate(db, lease, candidate):
-    """Persist a candidate finding. Returns its id, or None when it already exists."""
+    """Persist a candidate finding. Returns its id (the existing id on duplicate)."""
     assert_lease(db, lease)
     return db.execute(
         text(
@@ -37,7 +37,8 @@ def emit_candidate(db, lease, candidate):
                        'UNVERIFIED', 'INCOMPLETE', false, :exp, :act,
                        cast(:routes as jsonb), cast(:els as jsonb), :sig,
                        cast(:assertion as jsonb))
-               on conflict (run_id, fingerprint) do nothing
+               on conflict (run_id, fingerprint)
+               do update set fingerprint=excluded.fingerprint
                returning id"""
         ),
         {
