@@ -61,7 +61,15 @@ def parse_tool_call(decision) -> AgentAction | None:
         return None
     if not isinstance(params, dict):
         return None
-    return AgentAction(tool=name, params=params)
+    assertion = params.pop("assertion", None)
+    if assertion is not None and isinstance(assertion, dict):
+        from fynryx_contracts import ObservableAssertion
+
+        try:
+            assertion = ObservableAssertion(**assertion)
+        except Exception:
+            return None
+    return AgentAction(tool=name, params=params, assertion=assertion)
 
 
 def run_agent(ctx, on_action=None):

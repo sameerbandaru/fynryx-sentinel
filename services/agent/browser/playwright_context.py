@@ -143,7 +143,8 @@ class PlaywrightContext:
             self._page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
         except Exception:
             pass
-        self._page.reload(wait_until="domcontentloaded")
+        if self._page.url and self._page.url != "about:blank":
+            self._page.reload(wait_until="domcontentloaded")
 
     def close(self) -> None:
         try:
@@ -197,6 +198,7 @@ class PlaywrightContext:
             {"strategy": "role_name", "role": "button", "name": ref},
             {"strategy": "role_name", "role": "textbox", "name": ref},
             {"strategy": "role_name", "role": "link", "name": ref},
+            {"strategy": "role_name", "role": "combobox", "name": ref},
             {"strategy": "css_fingerprint", "css": f"#{ref}", "fingerprint": ""},
         ):
             try:

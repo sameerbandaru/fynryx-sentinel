@@ -22,9 +22,17 @@ def test_matrix(a1, a2, expected):
     assert classify(a1, a2).value == expected
 
 
-def test_assertion_mismatch_is_not_reproduced(page):
+def test_assertion_mismatch_is_reproduced(page):
+    # The assertion encodes the expected behavior that failed at emission time.
     assert (
         replay(trace_to(page, "/checkout"), assertion("#total", "120.00"), page)
+        == "REPRODUCED"
+    )
+
+
+def test_assertion_match_is_not_reproduced(page):
+    assert (
+        replay(trace_to(page, "/checkout"), assertion("#total", "0.00"), page)
         == "NOT_REPRODUCED"
     )
 

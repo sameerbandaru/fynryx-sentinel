@@ -5,9 +5,13 @@ assertions deterministically, and persists both attempts. No LLM judgment.
 """
 
 import json
+import os
 from types import SimpleNamespace
 
+from fynryx_contracts import RunPolicySnapshot
+from runtime.fencing import lease_for_job
 from runtime.journeys import assert_lease
+from sentinel_runtime.leases import heartbeat
 from sqlalchemy import text
 
 from verifier.assertions import evaluate
@@ -63,7 +67,9 @@ def _replay_once(engine, policy, trace, assertion, seed=1):
             result = ctx.act(action)
             if not result.ok:
                 return AttemptOutcome.EXECUTION_FAILED
-        reproduced = evaluate(assertion, _PageAdapter(ctx))
+        # Candidate assertions describe expected behavior; the defect is reproduced
+        # when replay fails the assertion again.
+        reproduced = not evaluate(assertion, _PageAdapter(ctx))
         return AttemptOutcome.REPRODUCED if reproduced else AttemptOutcome.NOT_REPRODUCED
     except Exception:
         return AttemptOutcome.EXECUTION_FAILED
@@ -145,3 +151,21 @@ def _evidence(db, finding_id, attempts):
             SimpleNamespace(redaction_status="CLEAN"),
         )
     return evidence
+
+
+def handle_verify_job(db, job, engine, store, seed=1):
+    """Run a dispatched VERIFY job under the run's fenced lease."""
+    lease = lease_for_job(db, job, os.environ.get("WORKER_ID", "agent-1"))
+    heartbeat(db, lease)
+    row = db.execute(
+        text("select policy_snapshot from runs where id=:id"), {"id": job["run_id"]}
+    ).first()
+    policy = RunPolicySnapshot(**row.policy_snapshot)
+    finding_id = (job.get("payload") or {}).get("finding_id")
+    try:
+        status = verify_finding(db, lease, finding_id, engine, policy, store, seed)
+        db.commit()
+        return status
+    except Exception:
+        db.rollback()
+        raise

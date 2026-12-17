@@ -25,8 +25,9 @@ def fingerprint(candidate) -> str:
 
 
 def emit_candidate(db, lease, candidate):
+    """Persist a candidate finding. Returns its id, or None when it already exists."""
     assert_lease(db, lease)
-    db.execute(
+    return db.execute(
         text(
             """insert into findings
                (id, run_id, fingerprint, category, title, severity, confidence,
@@ -36,7 +37,8 @@ def emit_candidate(db, lease, candidate):
                        'UNVERIFIED', 'INCOMPLETE', false, :exp, :act,
                        cast(:routes as jsonb), cast(:els as jsonb), :sig,
                        cast(:assertion as jsonb))
-               on conflict (run_id, fingerprint) do nothing"""
+               on conflict (run_id, fingerprint) do nothing
+               returning id"""
         ),
         {
             "run": lease.run_id,
@@ -52,4 +54,4 @@ def emit_candidate(db, lease, candidate):
             "sig": candidate.failure_signature,
             "assertion": json.dumps(candidate.assertion.model_dump(mode="json")),
         },
-    )
+    ).scalar()
