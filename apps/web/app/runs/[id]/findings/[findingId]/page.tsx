@@ -1,38 +1,166 @@
-import { Evidence, type ArtifactView } from "../../../../../components/evidence/states";
+"use client";
 
-const ARTIFACT: Record<string, ArtifactView> = {
-  withheld: { redaction_status: "WITHHELD" },
-  expired: { redaction_status: "CLEAN", url_state: "expired" },
-  loadfail: { redaction_status: "CLEAN", load_state: "error" },
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  Evidence,
+  type ArtifactView,
+} from "../../../../../components/evidence/states";
+import {
+  ApiError,
+  getArtifactUrl,
+  getFinding,
+  type EvidenceItem,
+  type FindingDetail,
+} from "../../../../../lib/api/client";
+
+type ArtifactState = {
+  item: EvidenceItem;
+  view: ArtifactView;
+  content?: string;
+  imageUrl?: string;
 };
 
-export default async function FindingDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string; findingId: string }>;
-}) {
-  const { findingId } = await params;
-  const unverified = findingId.startsWith("unverified");
-  const withheld = findingId.startsWith("withheld");
-  const artifact = ARTIFACT[withheld ? "withheld" : findingId.startsWith("expired") ? "expired" : findingId.startsWith("loadfail") ? "loadfail" : "clean"] ?? {
-    redaction_status: "CLEAN",
-  };
-  const releaseEligible = !unverified && !withheld && artifact.redaction_status !== "WITHHELD";
+async function loadEvidence(item: EvidenceItem): Promise<ArtifactState> {
+  if (item.redaction_status === "WITHHELD") {
+    return { item, view: { redaction_status: "WITHHELD" } };
+  }
+  let url = "";
+  try {
+    const signed = await getArtifactUrl(item.artifact_id);
+    url = signed.url;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 410) {
+      return { item, view: { redaction_status: "CLEAN", url_state: "expired" } };
+    }
+    return { item, view: { redaction_status: "CLEAN", load_state: "error" } };
+  }
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Evidence fetch failed: ${response.status}`);
+    if (item.kind === "screenshot") {
+      const blob = await response.blob();
+      return {
+        item,
+        view: { redaction_status: "CLEAN" },
+        imageUrl: URL.createObjectURL(blob),
+      };
+    }
+    return {
+      item,
+      view: { redaction_status: "CLEAN" },
+      content: await response.text(),
+    };
+  } catch {
+    return { item, view: { redaction_status: "CLEAN", load_state: "error" } };
+  }
+}
+
+export default function FindingDetailPage() {
+  const params = useParams<{ id: string; findingId: string }>();
+  const id = params.id;
+  const findingId = params.findingId;
+  const [finding, setFinding] = useState<FindingDetail | null>(null);
+  const [artifacts, setArtifacts] = useState<ArtifactState[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await getFinding(findingId);
+      setFinding(data);
+      setError(null);
+      setArtifacts(await Promise.all(data.evidence.map(loadEvidence)));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [findingId]);
+
+  useEffect(() => {
+    load();
+  }, [load, reloadKey]);
+
+  if (error && !finding) {
+    return (
+      <article>
+        <h1>Finding {findingId}</h1>
+        <p role="alert">{error}</p>
+      </article>
+    );
+  }
+  if (!finding) {
+    return (
+      <article>
+        <h1>Finding {findingId}</h1>
+        <p>Loading finding…</p>
+      </article>
+    );
+  }
+
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
+  const reload = () => setReloadKey((key) => key + 1);
 
   return (
     <article>
-      <h1>Finding {findingId}</h1>
+      <p>
+        <Link href={`/runs/${id}`}>Back to run</Link>
+      </p>
+      <h1>{finding.title}</h1>
       <dl className="mono">
         <dt>Verification</dt>
-        <dd>{unverified ? "UNVERIFIED" : "CONFIRMED"}</dd>
+        <dd>{finding.verification_status}</dd>
         <dt>Evidence</dt>
-        <dd>{releaseEligible ? "COMPLETE" : "INCOMPLETE"}</dd>
+        <dd>{finding.evidence_completeness}</dd>
         <dt>Release eligible</dt>
-        <dd>{releaseEligible ? "yes" : "no"}</dd>
+        <dd>{finding.release_eligible ? "yes" : "no"}</dd>
+        <dt>Expected</dt>
+        <dd>{finding.expected}</dd>
+        <dt>Actual</dt>
+        <dd>{finding.actual}</dd>
       </dl>
-      {unverified ? <p>Suspected — not independently verified</p> : null}
-      {releaseEligible ? <p>Fully confirmed</p> : null}
-      <Evidence artifact={artifact} />
+      {finding.verification_status !== "CONFIRMED" ? (
+        <p>Suspected — not independently verified</p>
+      ) : null}
+      {finding.release_eligible ? <p>Fully confirmed</p> : null}
+
+      <h2>Verification attempts</h2>
+      {finding.verification_attempts.length === 0 ? (
+        <p>No verification attempts recorded.</p>
+      ) : (
+        <ul>
+          {finding.verification_attempts.map((attempt) => (
+            <li key={attempt.attempt_no}>
+              Attempt {attempt.attempt_no}:{" "}
+              <span className="mono">{attempt.outcome}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2>Evidence</h2>
+      {artifacts.length === 0 ? <p>No evidence artifacts recorded.</p> : null}
+      {artifacts.map((artifact) => (
+        <section key={`${artifact.item.role}-${artifact.item.artifact_id}`}>
+          <h3 className="mono">{artifact.item.role}</h3>
+          {artifact.view.redaction_status === "WITHHELD" ||
+          artifact.view.url_state === "expired" ||
+          artifact.view.load_state === "error" ? (
+            <Evidence artifact={artifact.view} onRetry={reload} onRefresh={reload} />
+          ) : artifact.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={artifact.imageUrl} alt={`${artifact.item.role} evidence`} />
+          ) : (
+            <pre className="mono">{artifact.content}</pre>
+          )}
+        </section>
+      ))}
+
+      <p>
+        <a href={`${apiBase}/runs/${id}/report.md`}>Export report (Markdown)</a>{" "}
+        <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>
+      </p>
     </article>
   );
 }

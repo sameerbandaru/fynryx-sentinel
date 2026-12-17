@@ -76,6 +76,17 @@ a {
   color: var(--muted);
 }
 
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
 @media (max-width: 767px) {
   .shell {
     display: block;

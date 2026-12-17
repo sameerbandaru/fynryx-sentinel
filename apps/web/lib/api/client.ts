@@ -26,6 +26,53 @@ export type RunProgress = {
   termination_reason: string | null;
 };
 
+export type EvidenceItem = {
+  role: string;
+  artifact_id: string;
+  kind: string;
+  content_type: string;
+  redaction_status: "CLEAN" | "REDACTED" | "WITHHELD";
+  expires_at: string | null;
+};
+
+export type VerificationAttempt = {
+  attempt_no: number;
+  outcome: string;
+  assertion_results: Record<string, unknown>;
+  finished_at: string | null;
+};
+
+export type FindingSummary = {
+  id: string;
+  run_id: string;
+  category: string;
+  title: string;
+  severity: string;
+  confidence: number;
+  verification_status: string;
+  evidence_completeness: string;
+  release_eligible: boolean;
+  expected: string;
+  actual: string;
+  routes: string[];
+  elements: string[];
+  failure_signature: string;
+};
+
+export type FindingDetail = FindingSummary & {
+  evidence: EvidenceItem[];
+  verification_attempts: VerificationAttempt[];
+};
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function baseUrl(): string {
   return process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 }
@@ -48,7 +95,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+    let detail = `Request failed: ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // Non-JSON error body: keep the status message.
+    }
+    throw new ApiError(detail, response.status);
   }
   return (await response.json()) as T;
 }
@@ -73,10 +127,36 @@ export async function createRun(input: {
   });
 }
 
+export async function getRun(runId: string): Promise<RunSummary> {
+  return request<RunSummary>(`/runs/${runId}`);
+}
+
 export async function cancelRun(runId: string): Promise<void> {
   await request(`/runs/${runId}/cancel`, { method: "POST" });
 }
 
 export async function getRunProgress(runId: string): Promise<RunProgress> {
   return request<RunProgress>(`/runs/${runId}/progress`);
+}
+
+export async function getRunFindings(runId: string): Promise<FindingSummary[]> {
+  return request<FindingSummary[]>(`/runs/${runId}/findings`);
+}
+
+export async function getFinding(findingId: string): Promise<FindingDetail> {
+  return request<FindingDetail>(`/findings/${findingId}`);
+}
+
+export async function getArtifactUrl(
+  artifactId: string
+): Promise<{ url: string; expires_at: string }> {
+  return request<{ url: string; expires_at: string }>(
+    `/artifacts/${artifactId}/url`
+  );
+}
+
+export async function getRunReport(
+  runId: string
+): Promise<Record<string, unknown>> {
+  return request<Record<string, unknown>>(`/runs/${runId}/report`);
 }

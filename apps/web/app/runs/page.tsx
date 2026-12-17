@@ -1,18 +1,40 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
-import { listRuns } from "../../lib/api/client";
+import { listRuns, type RunSummary } from "../../lib/api/client";
 
-export default async function RunsPage() {
-  const runs = await listRuns();
+export default function RunsPage() {
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    listRuns()
+      .then((items) => {
+        if (active) setRuns(items);
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <section>
       <header>
         <h1>Runs</h1>
         <Link href="/runs/new">New run</Link>
       </header>
-      {runs.length === 0 ? (
+      {error ? <p role="alert">{error}</p> : null}
+      {runs === null && !error ? <p>Loading runs…</p> : null}
+      {runs !== null && runs.length === 0 ? (
         <p>No runs yet. Start one to see agents explore a target.</p>
-      ) : (
+      ) : null}
+      {runs !== null && runs.length > 0 ? (
         <ul>
           {runs.map((run) => (
             <li key={run.id}>
@@ -24,7 +46,7 @@ export default async function RunsPage() {
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </section>
   );
 }
