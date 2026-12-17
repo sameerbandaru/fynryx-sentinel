@@ -64,7 +64,7 @@ def parse_tool_call(decision) -> AgentAction | None:
     return AgentAction(tool=name, params=params)
 
 
-def run_agent(ctx):
+def run_agent(ctx, on_action=None):
     guard = GuardState(max_actions=ctx.limits.max_actions, max_depth=ctx.limits.max_depth)
     while guard.actions < guard.max_actions:
         if ctx.cancelled():
@@ -88,6 +88,8 @@ def run_agent(ctx):
             return AgentResult(reason, guard)
         ctx.execute(action)
         guard.record(action, obs)
+        if on_action is not None:
+            on_action(action, obs)
         if action.tool == "finish":
             return AgentResult("FINISHED", guard)
     return AgentResult("ACTION_LIMIT", guard)
