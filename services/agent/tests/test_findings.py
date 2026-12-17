@@ -1,4 +1,4 @@
-from conftest import candidate
+from agent_helpers import candidate
 from runtime.findings import emit_candidate
 
 

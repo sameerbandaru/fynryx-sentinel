@@ -60,7 +60,7 @@ def _fetch_status(ctx, url):
 
 
 def test_subresource_to_metadata_endpoint_is_blocked(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -72,7 +72,7 @@ def test_subresource_to_metadata_endpoint_is_blocked(engine, policy, test_server
 
 
 def test_subresource_to_private_ip_is_blocked(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -84,7 +84,7 @@ def test_subresource_to_private_ip_is_blocked(engine, policy, test_server):
 
 
 def test_file_scheme_navigation_is_blocked(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:

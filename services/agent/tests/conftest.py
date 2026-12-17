@@ -8,75 +8,17 @@ os.environ.setdefault(
 )
 
 import pytest
+from agent_helpers import snapshot
 from browser.interface import PageState
 from fynryx_contracts import (
-    AgentAction,
     ExecutionMode,
-    FindingCandidate,
-    FindingCategory,
-    InferenceRequest,
     InferenceResponse,
     InferenceUsage,
-    JourneyTrace,
-    ObservableAssertion,
-    RunPolicySnapshot,
     VerificationStatus,
 )
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import sessionmaker
-
-
-def policy_snapshot():
-    return RunPolicySnapshot(
-        authorized_domains=["demo-booking"],
-        mode="SAFE_TEST",
-        budget={},
-        redaction_policy_version="v1",
-        policy_epoch=1,
-    )
-
-
-def click(ref):
-    return AgentAction(tool="click", params={"ref": ref})
-
-
-def action(tool, **params):
-    assertion = params.pop("assertion", None)
-    return AgentAction(tool=tool, params=params, assertion=assertion)
-
-
-def snapshot(route=None):
-    return RunPolicySnapshot(
-        authorized_domains=["demo-booking"],
-        mode="SAFE_TEST",
-        budget={"read_only_routes": ["/search", "/results"], "route": route},
-        redaction_policy_version="v1",
-        policy_epoch=1,
-    )
-
-
-def read_only():
-    return ObservableAssertion(kind="TEXT_CONTAINS", target="#x", expected="y")
-
-
-def policy(allow=None):
-    return RunPolicySnapshot(
-        authorized_domains=allow or ["allowed.example", "rebind.example"],
-        mode="OBSERVE",
-        budget={},
-        redaction_policy_version="v1",
-        policy_epoch=1,
-    )
-
-
-def req(with_image=False, max_output_tokens=100):
-    return InferenceRequest(
-        messages=[{"role": "user", "content": "hi"}],
-        model="fake",
-        max_output_tokens=max_output_tokens,
-        images=["data:image/png;base64,AAAA"] if with_image else [],
-    )
 
 
 class BudgetSpy:
@@ -250,54 +192,6 @@ class FakePage:
 @pytest.fixture
 def page():
     return FakePage()
-
-
-def trace_to(page, path):
-    from fynryx_contracts import ActionStep, JourneyTrace
-
-    return JourneyTrace(
-        steps=[
-            ActionStep(
-                tool="navigate",
-                params={"path": path},
-                locator={"strategy": "role_name", "role": "button", "name": "x"},
-                preconditions={"url_pattern": path},
-            )
-        ],
-        routes=[path],
-    )
-
-
-def assertion(target, expected):
-    return ObservableAssertion(kind="TEXT_CONTAINS", target=target, expected=expected)
-
-
-def step_with_precondition(name):
-    from fynryx_contracts import ActionStep
-
-    return ActionStep(
-        tool="click",
-        params={"ref": name},
-        locator={"strategy": "role_name", "role": "button", "name": "Missing"},
-        preconditions={"url_pattern": "/search", "element_present": name},
-    )
-
-
-def trace(route):
-    return JourneyTrace(steps=[], routes=[route])
-
-
-def candidate(route, target, expected, actual):
-    return FindingCandidate(
-        category=FindingCategory.FUNCTIONAL,
-        title=f"{target} is wrong",
-        expected=expected,
-        actual=actual,
-        assertion=ObservableAssertion(kind="TEXT_CONTAINS", target=target, expected=expected),
-        trace=[],
-        routes=[route],
-        failure_signature=f"{target}:{expected}:{actual}",
-    )
 
 
 class TextSession:

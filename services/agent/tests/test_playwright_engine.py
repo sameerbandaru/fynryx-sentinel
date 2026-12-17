@@ -61,7 +61,7 @@ def policy():
 
 
 def test_engine_navigates_and_observes(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -75,7 +75,7 @@ def test_engine_navigates_and_observes(engine, policy, test_server):
 
 
 def test_engine_click_updates_page(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -88,7 +88,7 @@ def test_engine_click_updates_page(engine, policy, test_server):
 
 
 def test_engine_type_fills_field(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -100,7 +100,7 @@ def test_engine_type_fills_field(engine, policy, test_server):
 
 
 def test_engine_blocks_non_allowlisted_host(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -113,7 +113,7 @@ def test_engine_blocks_non_allowlisted_host(engine, policy, test_server):
 
 
 def test_engine_screenshot_masks_passwords(engine, policy, test_server):
-    from conftest import action
+    from agent_helpers import action
 
     ctx = engine.open_context(policy)
     try:
@@ -125,9 +125,9 @@ def test_engine_screenshot_masks_passwords(engine, policy, test_server):
 
 
 def test_engine_action_limit(engine, test_server):
+    from agent_helpers import action
     from browser.engine import PlaywrightEngine
     from browser.playwright_context import ExecutionLimit
-    from conftest import action
     from fynryx_contracts import RunPolicySnapshot
 
     limited = PlaywrightEngine(limits={"max_actions": 1})

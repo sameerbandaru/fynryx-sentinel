@@ -1,5 +1,5 @@
+from agent_helpers import action, step_with_precondition
 from browser.trace import record_step, replay_step
-from conftest import action, step_with_precondition
 
 
 def test_trace_step_has_preconditions_and_state_ref():

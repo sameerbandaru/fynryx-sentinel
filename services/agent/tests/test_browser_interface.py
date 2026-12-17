@@ -1,6 +1,6 @@
+from agent_helpers import click, policy_snapshot
 from browser.fake_engine import FakeBrowserEngine
 from browser.interface import BrowserContext, BrowserEngine
-from conftest import click, policy_snapshot
 
 
 def test_fake_engine_satisfies_interface():

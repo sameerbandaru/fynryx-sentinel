@@ -1,4 +1,4 @@
-from conftest import trace
+from agent_helpers import trace
 from runtime.journeys import claim_journey, publish_journey
 
 

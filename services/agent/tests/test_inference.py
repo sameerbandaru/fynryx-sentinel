@@ -1,5 +1,5 @@
 import pytest
-from conftest import req
+from agent_helpers import req
 from inference.base import UnsupportedCapability
 
 
