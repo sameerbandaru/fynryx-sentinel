@@ -254,3 +254,18 @@ def lease(db):
     )
     db.commit()
     return claim(db, run_id, "worker-1")
+
+
+@pytest.fixture
+def budgeted_lease(db, lease):
+    db.execute(
+        "update runs set budget_limit_units=1000 where id=:id",
+        {"id": lease.run_id},
+    )
+    db.execute(
+        """insert into daily_spend (spend_date, spent_units, reserved_units, limit_units)
+           values (current_date, 0, 0, 2000)
+           on conflict (spend_date) do update
+           set spent_units=0, reserved_units=0, limit_units=2000"""
+    )
+    return lease
