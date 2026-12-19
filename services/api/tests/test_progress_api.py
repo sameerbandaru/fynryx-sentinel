@@ -43,6 +43,7 @@ def test_progress_includes_run_metadata_agents_and_journeys(auth_client, db):
     assert body["budget"] == {"limit_units": 200, "spent_units": 12, "reserved_units": 5}
     assert [agent["role"] for agent in body["agents"]] == ["EXPLORER", "FUNCTIONAL"]
     assert body["agents"][0]["state"] == "COMPLETED"
+    assert body["agents"][0]["usage"] == {}
     assert body["journeys_count"] == 1
     assert body["journeys"][0]["status"] == "DISCOVERED"
     assert body["journeys"][0]["routes"] == ["/search", "/results"]

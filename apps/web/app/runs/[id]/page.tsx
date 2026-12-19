@@ -199,6 +199,9 @@ export default function RunDetailPage() {
           {progress.agents.map((agent) => (
             <li key={agent.role}>
               <span className="mono">{agent.role}</span> — {agent.state}
+              {agent.usage?.cost_units ? (
+                <span className="mono"> · {agent.usage.cost_units} units</span>
+              ) : null}
             </li>
           ))}
         </ul>

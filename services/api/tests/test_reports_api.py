@@ -46,6 +46,13 @@ def _completed_run_with_report(db):
                   (gen_random_uuid(), cast(:f as uuid), 2, 'REPRODUCED', '{}'::jsonb, now())""",
         {"f": str(finding_id)},
     )
+    db.execute(
+        """insert into agent_executions (id, run_id, role, state, attempt_id, usage)
+           values (gen_random_uuid(), :r, 'EXPLORER', 'COMPLETED', gen_random_uuid(),
+                   '{"calls": 2, "input_tokens": 100, "output_tokens": 50,
+                     "cost_units": 3}'::jsonb)""",
+        {"r": run_id},
+    )
     db.commit()
     assert finalize_run(db, run_id) is not None
     db.commit()
@@ -76,6 +83,8 @@ def test_report_export_returns_snapshot_json_and_markdown(auth_client, db):
     assert body["target_url"] == "http://demo-booking"
     assert body["objective"] == "test"
     assert body["mode"] == "SAFE_TEST"
+    assert body["executions"][0]["role"] == "EXPLORER"
+    assert body["executions"][0]["usage"]["cost_units"] == 3
 
     markdown = auth_client.get(f"/runs/{run_id}/report.md")
     assert markdown.status_code == 200
@@ -89,6 +98,10 @@ def test_report_export_returns_snapshot_json_and_markdown(auth_client, db):
     assert "Mode: SAFE_TEST" in markdown.text
     assert "Attempt 1: REPRODUCED" in markdown.text
     assert "screenshot: screenshot (CLEAN)" in markdown.text
+    assert "## Agents" in markdown.text
+    assert "EXPLORER: COMPLETED" in markdown.text
+    assert "2 calls" in markdown.text
+    assert "3 units" in markdown.text
 
 
 def test_report_export_404_before_finalization(auth_client, db):

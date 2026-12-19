@@ -43,6 +43,22 @@ def _markdown(snapshot) -> str:
         lines.append(
             f"- Budget: {budget.get('spent_units', 0)} / {budget.get('limit_units', 0)} units"
         )
+    executions = snapshot.get("executions") or []
+    if executions:
+        lines.extend(["", "## Agents", ""])
+        for execution in executions:
+            usage = execution.get("usage") or {}
+            detail = ""
+            if usage:
+                detail = (
+                    f" — {usage.get('calls', 0)} calls, "
+                    f"{usage.get('input_tokens', 0)} input tokens, "
+                    f"{usage.get('output_tokens', 0)} output tokens, "
+                    f"{usage.get('cost_units', 0)} units"
+                )
+            lines.append(
+                f"- {execution.get('role', '')}: {execution.get('state', '')}{detail}"
+            )
     lines.extend(["", "## Findings", ""])
     findings = snapshot.get("findings") or []
     if not findings:

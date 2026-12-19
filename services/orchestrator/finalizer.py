@@ -88,6 +88,13 @@ def finalize_run(db, run_id, version=1):
         ),
         {"id": run_id},
     ).fetchall()
+    executions = db.execute(
+        text(
+            """select role, state, usage from agent_executions
+               where run_id=:id order by role"""
+        ),
+        {"id": run_id},
+    ).fetchall()
     snapshot = {
         "run_id": str(row.id),
         "state": row.state,
@@ -103,6 +110,10 @@ def finalize_run(db, run_id, version=1):
             "limit_units": row.budget_limit_units,
             "spent_units": row.budget_spent_units,
         },
+        "executions": [
+            {"role": execution.role, "state": execution.state, "usage": execution.usage or {}}
+            for execution in executions
+        ],
         "findings": [_finding_snapshot(db, finding) for finding in findings],
     }
     return generate_report(db, run_id, version, snapshot)

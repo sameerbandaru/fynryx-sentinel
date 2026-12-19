@@ -39,7 +39,12 @@ export type RunProgress = {
     spent_units: number;
     reserved_units: number;
   };
-  agents: { role: string; state: string; heartbeat_at?: string | null }[];
+  agents: {
+    role: string;
+    state: string;
+    heartbeat_at?: string | null;
+    usage?: Record<string, number>;
+  }[];
   journeys?: JourneyProgress[];
   journeys_count: number;
   candidates_count: number;

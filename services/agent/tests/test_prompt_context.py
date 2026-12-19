@@ -63,3 +63,25 @@ def test_execute_records_transcript_and_action_history(db, budgeted_lease):
     request = ctx.prompt(ctx.observe(), TOOL_SCHEMA)
     assert request.messages[1]["role"] == "assistant"
     assert request.messages[2]["role"] == "tool"
+
+
+def test_provider_usage_accumulates_on_agent_execution(db, budgeted_lease):
+    db.execute(
+        """insert into agent_executions (id, run_id, role, state, attempt_id, usage)
+           values (gen_random_uuid(), :r, 'EXPLORER', 'RUNNING', :a, '{}'::jsonb)""",
+        {"r": budgeted_lease.run_id, "a": budgeted_lease.attempt_id},
+    )
+    db.commit()
+    ctx = _context(db, budgeted_lease)
+    request = ctx.prompt(ctx.observe(), TOOL_SCHEMA)
+    assert ctx.budget.reserve_for_next_call(request) is True
+    ctx.provider.complete(request)
+    row = db.execute(
+        """select usage from agent_executions
+           where run_id=:r and role='EXPLORER'""",
+        {"r": budgeted_lease.run_id},
+    ).first()
+    assert row.usage["calls"] == 1
+    assert row.usage["input_tokens"] == 1
+    assert row.usage["output_tokens"] == 1
+    assert row.usage["cost_units"] == 2

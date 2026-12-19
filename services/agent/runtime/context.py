@@ -282,12 +282,43 @@ class AgentContext:
 
     def settle_last(self, usage: InferenceUsage) -> None:
         from budget import settle
+        from sqlalchemy import text
 
         if self._pending_reservation is None:
             return
-        actual = self._provider.price_usage(usage)
-        settle(self.db, self._pending_reservation, int(actual))
+        actual = int(self._provider.price_usage(usage))
+        settle(self.db, self._pending_reservation, actual)
         self._pending_reservation = None
+        row = self.db.execute(
+            text(
+                """select usage from agent_executions
+                   where run_id=:r and role=:role and attempt_id=:a"""
+            ),
+            {
+                "r": self.lease.run_id,
+                "role": self.role,
+                "a": self.lease.attempt_id,
+            },
+        ).first()
+        if row is not None:
+            totals = dict(row.usage or {})
+            totals["calls"] = int(totals.get("calls", 0)) + 1
+            totals["input_tokens"] = int(totals.get("input_tokens", 0)) + usage.input_tokens
+            totals["output_tokens"] = int(totals.get("output_tokens", 0)) + usage.output_tokens
+            totals["cost_units"] = int(totals.get("cost_units", 0)) + actual
+            self.db.execute(
+                text(
+                    """update agent_executions
+                       set usage=cast(:u as jsonb), heartbeat_at=now()
+                       where run_id=:r and role=:role and attempt_id=:a"""
+                ),
+                {
+                    "u": json.dumps(totals),
+                    "r": self.lease.run_id,
+                    "role": self.role,
+                    "a": self.lease.attempt_id,
+                },
+            )
 
     def mark_pending_uncertain(self) -> None:
         from budget import mark_uncertain

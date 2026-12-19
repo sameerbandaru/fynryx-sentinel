@@ -27,7 +27,7 @@ def run_progress(run_id: str):
             raise HTTPException(status_code=404, detail="run not found")
         agents = db.execute(
             text(
-                """select role, state, heartbeat_at from agent_executions
+                """select role, state, heartbeat_at, usage from agent_executions
                    where run_id=cast(:id as uuid)
                    order by role"""
             ),
@@ -72,6 +72,7 @@ def run_progress(run_id: str):
                 "role": a.role,
                 "state": a.state,
                 "heartbeat_at": _iso(a.heartbeat_at),
+                "usage": a.usage or {},
             }
             for a in agents
         ],
