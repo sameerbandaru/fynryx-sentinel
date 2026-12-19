@@ -152,7 +152,8 @@ export default function RunDetailPage() {
       {TERMINAL.has(progress.state) ? (
         <p>
           <a href={`${apiBase}/runs/${id}/report.md`}>Export report (Markdown)</a>{" "}
-          <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>
+          <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>{" "}
+          <a href={`${apiBase}/runs/${id}/report.sarif`}>Export report (SARIF)</a>
         </p>
       ) : null}
 

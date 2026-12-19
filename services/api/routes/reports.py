@@ -2,7 +2,7 @@
 
 from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
 
 router = APIRouter()
@@ -99,12 +99,94 @@ def _markdown(snapshot) -> str:
         if evidence:
             lines.extend(["", "#### Evidence", ""])
             for item in evidence:
+                digest = item.get("sha256") or ""
+                suffix = f" sha256={digest}" if digest else ""
                 lines.append(
                     f"- {item.get('role')}: {item.get('kind')} "
-                    f"({item.get('redaction_status')})"
+                    f"({item.get('redaction_status')}){suffix}"
                 )
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _sarif(snapshot) -> dict:
+    findings = snapshot.get("findings") or []
+    categories = sorted({finding.get("category") or "FUNCTIONAL" for finding in findings})
+    rules = [
+        {
+            "id": f"sentinel/{category.lower()}",
+            "name": category.replace("_", " ").title(),
+            "shortDescription": {
+                "text": f"{category} defect verified by deterministic trace replay"
+            },
+        }
+        for category in categories
+    ]
+    results = []
+    for finding in findings:
+        category = finding.get("category") or "FUNCTIONAL"
+        if finding.get("release_eligible"):
+            level = "error"
+        elif finding.get("verification_status") == "CONFIRMED":
+            level = "warning"
+        else:
+            level = "note"
+        routes = finding.get("routes") or ["unknown"]
+        results.append(
+            {
+                "ruleId": f"sentinel/{category.lower()}",
+                "level": level,
+                "message": {
+                    "text": (
+                        f"{finding.get('title', '')}. "
+                        f"Expected: {finding.get('expected', '')} "
+                        f"Actual: {finding.get('actual', '')}"
+                    )
+                },
+                "locations": [
+                    {"physicalLocation": {"artifactLocation": {"uri": str(route)}}}
+                    for route in routes
+                ],
+                "fingerprints": {
+                    "sentinel/failure_signature": finding.get("failure_signature")
+                    or finding.get("id", "")
+                },
+                "properties": {
+                    "findingId": finding.get("id"),
+                    "verificationStatus": finding.get("verification_status"),
+                    "evidenceCompleteness": finding.get("evidence_completeness"),
+                    "releaseEligible": bool(finding.get("release_eligible")),
+                    "severity": finding.get("severity"),
+                    "confidence": finding.get("confidence"),
+                    "evidence": finding.get("evidence") or [],
+                },
+            }
+        )
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "Fynryx Sentinel",
+                        "informationUri": "https://sentinel.fynryx.com",
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+@router.get("/runs/{run_id}/report.sarif")
+def report_sarif(run_id: str):
+    with SessionLocal() as db:
+        row = _latest_report(db, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="report not generated")
+    return JSONResponse(_sarif(row.snapshot), media_type="application/sarif+json")
 
 
 @router.get("/runs/{run_id}/report")

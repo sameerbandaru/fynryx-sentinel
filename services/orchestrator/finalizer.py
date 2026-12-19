@@ -22,7 +22,8 @@ def _finding_snapshot(db, finding):
     ).fetchall()
     evidence = db.execute(
         text(
-            """select e.role, a.id as artifact_id, a.kind, a.redaction_status
+            """select e.role, a.id as artifact_id, a.kind, a.redaction_status,
+                      a.sha256, a.size, a.policy_version
                from finding_evidence e
                join artifacts a on a.id = e.artifact_id
                where e.finding_id=:id
@@ -59,6 +60,9 @@ def _finding_snapshot(db, finding):
                 "artifact_id": str(item.artifact_id),
                 "kind": item.kind,
                 "redaction_status": item.redaction_status,
+                "sha256": item.sha256,
+                "size": item.size,
+                "policy_version": item.policy_version,
             }
             for item in evidence
         ],

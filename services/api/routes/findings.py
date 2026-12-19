@@ -1,12 +1,17 @@
+import json
+
+from artifacts.storage import MinioArtifactStore
 from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import PlainTextResponse
+from services.regression import render_regression_test
 from sqlalchemy import text
 
 router = APIRouter()
 
 _COLUMNS = """id, run_id, category, title, severity, confidence,
               verification_status, evidence_completeness, release_eligible,
-              expected, actual, routes, elements, failure_signature"""
+              expected, actual, routes, elements, failure_signature, assertion"""
 
 
 def serialize(row):
@@ -25,6 +30,7 @@ def serialize(row):
         "routes": row.routes,
         "elements": row.elements,
         "failure_signature": row.failure_signature,
+        "assertion": row.assertion,
     }
 
 
@@ -57,7 +63,8 @@ def get_finding(finding_id: str):
         evidence = db.execute(
             text(
                 """select e.role, a.id as artifact_id, a.kind, a.content_type,
-                          a.redaction_status, a.expires_at
+                          a.redaction_status, a.expires_at, a.sha256, a.size,
+                          a.policy_version
                    from finding_evidence e
                    join artifacts a on a.id = e.artifact_id
                    where e.finding_id = cast(:id as uuid)
@@ -83,6 +90,9 @@ def get_finding(finding_id: str):
             "content_type": item.content_type,
             "redaction_status": item.redaction_status,
             "expires_at": item.expires_at.isoformat() if item.expires_at else None,
+            "sha256": item.sha256,
+            "size": item.size,
+            "policy_version": item.policy_version,
         }
         for item in evidence
     ]
@@ -96,3 +106,45 @@ def get_finding(finding_id: str):
         for item in attempts
     ]
     return body
+
+
+@router.get("/findings/{finding_id}/regression", response_class=PlainTextResponse)
+def finding_regression(finding_id: str):
+    with SessionLocal() as db:
+        row = db.execute(
+            text(
+                f"""select {_COLUMNS} from findings
+                    where id = cast(:id as uuid)"""
+            ),
+            {"id": finding_id},
+        ).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="finding not found")
+        artifact = db.execute(
+            text(
+                """select a.storage_key
+                   from finding_evidence e
+                   join artifacts a on a.id = e.artifact_id
+                   where e.finding_id = cast(:id as uuid) and e.role = 'trace'"""
+            ),
+            {"id": finding_id},
+        ).first()
+    trace = []
+    if artifact is not None:
+        try:
+            data = MinioArtifactStore().get(artifact.storage_key)
+            parsed = json.loads(data.decode())
+            if isinstance(parsed, list):
+                trace = parsed
+        except Exception:
+            trace = []
+    finding = serialize(row)
+    finding["assertion"] = row.assertion
+    code = render_regression_test(finding, trace)
+    return PlainTextResponse(
+        code,
+        media_type="text/typescript; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="sentinel-{finding_id}.spec.ts"'
+        },
+    )

@@ -126,6 +126,17 @@ export default function FindingDetailPage() {
   const reload = () => setReloadKey((key) => key + 1);
   const reproductionSteps =
     artifacts.find((artifact) => artifact.item.role === "trace")?.steps ?? [];
+  const confirmed = finding.verification_status === "CONFIRMED";
+  const bannerTone = finding.release_eligible
+    ? "verified"
+    : confirmed
+      ? "suspected"
+      : "muted";
+  const bannerLabel = finding.release_eligible
+    ? "Fully confirmed"
+    : confirmed
+      ? "Confirmed — evidence incomplete"
+      : "Suspected — not independently verified";
 
   return (
     <article>
@@ -133,6 +144,13 @@ export default function FindingDetailPage() {
         <Link href={`/runs/${id}`}>Back to run</Link>
       </p>
       <h1>{finding.title}</h1>
+      <div className="trust-banner" data-tone={bannerTone} role="note">
+        <p className="status">{bannerLabel}</p>
+        <p className="trust-note">
+          Independent verification: deterministic trace replay in fresh browser contexts — no
+          LLM judgment.
+        </p>
+      </div>
       <dl className="mono">
         <dt>Category</dt>
         <dd>{finding.category}</dd>
@@ -163,13 +181,16 @@ export default function FindingDetailPage() {
           </>
         ) : null}
       </dl>
-      {finding.verification_status !== "CONFIRMED" ? (
-        <p>Suspected — not independently verified</p>
+
+      {finding.assertion ? (
+        <>
+          <h2>Observable assertion</h2>
+          <p className="mono assertion-line">
+            {finding.assertion.kind}({finding.assertion.target}) expects{" "}
+            {finding.assertion.expected}
+          </p>
+        </>
       ) : null}
-      {finding.verification_status === "CONFIRMED" && !finding.release_eligible ? (
-        <p>Confirmed — evidence incomplete</p>
-      ) : null}
-      {finding.release_eligible ? <p>Fully confirmed</p> : null}
 
       <h2>Verification attempts</h2>
       {finding.verification_attempts.length === 0 ? (
@@ -179,7 +200,18 @@ export default function FindingDetailPage() {
           {finding.verification_attempts.map((attempt) => (
             <li key={attempt.attempt_no}>
               Attempt {attempt.attempt_no}:{" "}
-              <span className="mono">{attempt.outcome}</span>
+              <span
+                className="mono"
+                data-tone={
+                  attempt.outcome === "REPRODUCED"
+                    ? "verified"
+                    : attempt.outcome === "EXECUTION_FAILED"
+                      ? "defect"
+                      : "suspected"
+                }
+              >
+                {attempt.outcome}
+              </span>
             </li>
           ))}
         </ul>
@@ -204,6 +236,12 @@ export default function FindingDetailPage() {
       {artifacts.map((artifact) => (
         <section key={`${artifact.item.role}-${artifact.item.artifact_id}`}>
           <h3 className="mono">{artifact.item.role}</h3>
+          {artifact.item.sha256 ? (
+            <p className="mono evidence-hash">
+              SHA-256 {artifact.item.sha256}
+              {artifact.item.size !== undefined ? ` · ${artifact.item.size} bytes` : ""}
+            </p>
+          ) : null}
           {artifact.view.redaction_status === "WITHHELD" ||
           artifact.view.url_state === "expired" ||
           artifact.view.load_state === "error" ? (
@@ -219,7 +257,10 @@ export default function FindingDetailPage() {
 
       <p>
         <a href={`${apiBase}/runs/${id}/report.md`}>Export report (Markdown)</a>{" "}
-        <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>
+        <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>{" "}
+        <a href={`${apiBase}/findings/${findingId}/regression`}>
+          Download regression test (Playwright)
+        </a>
       </p>
     </article>
   );

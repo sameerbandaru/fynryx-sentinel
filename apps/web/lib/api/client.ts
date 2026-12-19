@@ -99,6 +99,16 @@ export type EvidenceItem = {
   content_type: string;
   redaction_status: "CLEAN" | "REDACTED" | "WITHHELD";
   expires_at: string | null;
+  sha256?: string;
+  size?: number;
+  policy_version?: string;
+};
+
+export type ObservableAssertion = {
+  kind: string;
+  target: string;
+  expected: string;
+  actual?: string | null;
 };
 
 export type VerificationAttempt = {
@@ -123,6 +133,7 @@ export type FindingSummary = {
   routes: string[];
   elements: string[];
   failure_signature: string;
+  assertion?: ObservableAssertion | null;
 };
 
 export type FindingDetail = FindingSummary & {

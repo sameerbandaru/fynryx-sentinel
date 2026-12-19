@@ -80,6 +80,7 @@ def test_report_export_returns_snapshot_json_and_markdown(auth_client, db):
     ]
     assert body["findings"][0]["evidence"][0]["role"] == "screenshot"
     assert body["findings"][0]["evidence"][0]["kind"] == "screenshot"
+    assert body["findings"][0]["evidence"][0]["sha256"] == "abc"
     assert body["target_url"] == "http://demo-booking"
     assert body["objective"] == "test"
     assert body["mode"] == "SAFE_TEST"
@@ -97,11 +98,24 @@ def test_report_export_returns_snapshot_json_and_markdown(auth_client, db):
     assert "Routes: /checkout" in markdown.text
     assert "Mode: SAFE_TEST" in markdown.text
     assert "Attempt 1: REPRODUCED" in markdown.text
-    assert "screenshot: screenshot (CLEAN)" in markdown.text
+    assert "screenshot: screenshot (CLEAN) sha256=abc" in markdown.text
     assert "## Agents" in markdown.text
     assert "EXPLORER: COMPLETED" in markdown.text
     assert "2 calls" in markdown.text
     assert "3 units" in markdown.text
+
+    sarif = auth_client.get(f"/runs/{run_id}/report.sarif")
+    assert sarif.status_code == 200
+    assert "application/sarif+json" in sarif.headers["content-type"]
+    document = sarif.json()
+    assert document["version"] == "2.1.0"
+    assert document["runs"][0]["tool"]["driver"]["name"] == "Fynryx Sentinel"
+    result = document["runs"][0]["results"][0]
+    assert result["level"] == "error"
+    assert result["ruleId"] == "sentinel/functional"
+    assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "/checkout"
+    assert result["properties"]["releaseEligible"] is True
+    assert result["properties"]["evidence"][0]["sha256"] == "abc"
 
 
 def test_report_export_404_before_finalization(auth_client, db):
@@ -117,3 +131,4 @@ def test_report_export_404_before_finalization(auth_client, db):
     db.commit()
     assert auth_client.get(f"/runs/{run_id}/report").status_code == 404
     assert auth_client.get(f"/runs/{run_id}/report.md").status_code == 404
+    assert auth_client.get(f"/runs/{run_id}/report.sarif").status_code == 404

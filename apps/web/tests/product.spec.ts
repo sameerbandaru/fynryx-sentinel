@@ -62,6 +62,7 @@ test("run detail shows journeys, export links, and verification filter", async (
   await expect(page.getByText("/search → /results → /checkout")).toBeVisible();
   await expect(page.getByRole("link", { name: "Export report (Markdown)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export report (JSON)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Export report (SARIF)" })).toBeVisible();
 
   const confirmed = page.getByRole("link", {
     name: "Total is not recomputed after seat count changes",

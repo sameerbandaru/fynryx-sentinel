@@ -3,6 +3,7 @@ def test_finding_response_separates_statuses(auth_client, confirmed_finding):
     assert f["verification_status"] == "CONFIRMED"
     assert f["evidence_completeness"] == "COMPLETE"
     assert f["release_eligible"] is True
+    assert "assertion" in f
 
 
 def test_findings_list_can_filter_by_verification_status(auth_client, db, confirmed_finding):
@@ -65,6 +66,9 @@ def test_finding_detail_includes_evidence_and_attempts(auth_client, db, confirme
     assert [item["role"] for item in f["evidence"]] == ["screenshot"]
     assert f["evidence"][0]["artifact_id"] == str(artifact_id)
     assert f["evidence"][0]["redaction_status"] == "CLEAN"
+    assert f["evidence"][0]["sha256"] == "abc"
+    assert f["evidence"][0]["size"] == 1
+    assert f["evidence"][0]["policy_version"] == "v1"
     assert [(a["attempt_no"], a["outcome"]) for a in f["verification_attempts"]] == [
         (1, "REPRODUCED"),
         (2, "REPRODUCED"),
