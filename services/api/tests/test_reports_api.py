@@ -9,7 +9,7 @@ def _completed_run_with_report(db):
         """insert into runs
            (id, project_id, target_url, objective, state, policy_snapshot, finished_at)
            values (gen_random_uuid(), :p, 'http://demo-booking', 'test', 'COMPLETED',
-                   '{}'::jsonb, now())
+                   '{"mode": "SAFE_TEST"}'::jsonb, now())
            returning id""",
         {"p": project_id},
     )
@@ -24,6 +24,27 @@ def _completed_run_with_report(db):
                    '["#total"]'::jsonb, 'sig')
            returning id""",
         {"r": run_id},
+    )
+    artifact_id = db.scalar(
+        """insert into artifacts
+           (id, run_id, kind, content_type, storage_key, sha256, size,
+            redaction_status, policy_version)
+           values (gen_random_uuid(), :r, 'screenshot', 'image/png',
+                   'runs/report-shot.png', 'abc', 1, 'CLEAN', 'v1')
+           returning id""",
+        {"r": run_id},
+    )
+    db.execute(
+        """insert into finding_evidence (finding_id, artifact_id, role)
+           values (cast(:f as uuid), cast(:a as uuid), 'screenshot')""",
+        {"f": str(finding_id), "a": str(artifact_id)},
+    )
+    db.execute(
+        """insert into verification_attempts
+           (id, finding_id, attempt_no, outcome, assertion_results, finished_at)
+           values (gen_random_uuid(), cast(:f as uuid), 1, 'REPRODUCED', '{}'::jsonb, now()),
+                  (gen_random_uuid(), cast(:f as uuid), 2, 'REPRODUCED', '{}'::jsonb, now())""",
+        {"f": str(finding_id)},
     )
     db.commit()
     assert finalize_run(db, run_id) is not None
@@ -42,12 +63,32 @@ def test_report_export_returns_snapshot_json_and_markdown(auth_client, db):
     assert body["partial"] is False
     assert body["findings"][0]["id"] == str(finding_id)
     assert body["findings"][0]["release_eligible"] is True
+    assert body["findings"][0]["title"] == "Total wrong"
+    assert body["findings"][0]["expected"] == "total is 360"
+    assert body["findings"][0]["actual"] == "total is 120"
+    assert body["findings"][0]["routes"] == ["/checkout"]
+    assert [a["outcome"] for a in body["findings"][0]["verification_attempts"]] == [
+        "REPRODUCED",
+        "REPRODUCED",
+    ]
+    assert body["findings"][0]["evidence"][0]["role"] == "screenshot"
+    assert body["findings"][0]["evidence"][0]["kind"] == "screenshot"
+    assert body["target_url"] == "http://demo-booking"
+    assert body["objective"] == "test"
+    assert body["mode"] == "SAFE_TEST"
 
     markdown = auth_client.get(f"/runs/{run_id}/report.md")
     assert markdown.status_code == 200
     assert "text/markdown" in markdown.headers["content-type"]
     assert f"Finding {finding_id}" in markdown.text
     assert "Verification: CONFIRMED" in markdown.text
+    assert "Total wrong" in markdown.text
+    assert "Expected: total is 360" in markdown.text
+    assert "Actual: total is 120" in markdown.text
+    assert "Routes: /checkout" in markdown.text
+    assert "Mode: SAFE_TEST" in markdown.text
+    assert "Attempt 1: REPRODUCED" in markdown.text
+    assert "screenshot: screenshot (CLEAN)" in markdown.text
 
 
 def test_report_export_404_before_finalization(auth_client, db):

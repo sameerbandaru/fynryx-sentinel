@@ -53,5 +53,8 @@ def artifact_content(
         raise HTTPException(status_code=410, detail="artifact withheld")
     if not verify_signature(artifact_id, row.storage_key, expires, signature):
         raise HTTPException(status_code=403, detail="invalid or expired signature")
-    data = MinioArtifactStore().get(row.storage_key)
+    try:
+        data = MinioArtifactStore().get(row.storage_key)
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="artifact content unavailable") from exc
     return Response(content=data, media_type=row.content_type)

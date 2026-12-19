@@ -13,17 +13,78 @@ export type RunSummary = {
   id: string;
   state: RunState;
   target_url: string;
+  objective?: string | null;
   created_at: string;
+};
+
+export type JourneyProgress = {
+  id: string;
+  discovered_by: string | null;
+  status: string;
+  routes: string[];
+  step_count: number;
 };
 
 export type RunProgress = {
   run_id: string;
   state: RunState;
-  agents: { role: string; state: string }[];
+  target_url?: string;
+  objective?: string;
+  mode?: string | null;
+  created_at?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  budget?: {
+    limit_units: number;
+    spent_units: number;
+    reserved_units: number;
+  };
+  agents: { role: string; state: string; heartbeat_at?: string | null }[];
+  journeys?: JourneyProgress[];
   journeys_count: number;
   candidates_count: number;
   confirmed_count: number;
   termination_reason: string | null;
+};
+
+export type Target = {
+  id: string;
+  project_id: string;
+  url_pattern: string;
+  mode: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  active: boolean;
+  valid: boolean;
+  status: "ACTIVE" | "EXPIRED" | "REVOKED" | "INACTIVE";
+};
+
+export type SettingsResponse = {
+  budgets: {
+    run_limit_units: number;
+    daily_limit_units: number;
+    max_concurrent_runs: number;
+    max_agents_per_run: number;
+    max_actions_per_agent: number;
+    max_pages_per_agent: number;
+    max_run_seconds: number;
+    verification_reserve_pct: number;
+    max_recovery_attempts: number;
+  };
+  retention_days: {
+    artifacts: number;
+    runs: number;
+    benchmarks: number;
+  };
+  inference: {
+    base_url: string;
+    models: Record<string, string>;
+    provider_configured: boolean;
+  };
+  redaction_policy_version: string;
 };
 
 export type EvidenceItem = {
@@ -102,9 +163,44 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Non-JSON error body: keep the status message.
     }
+    if (
+      response.status === 401 &&
+      !path.startsWith("/auth/") &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/login"
+    ) {
+      window.location.assign("/login");
+    }
     throw new ApiError(detail, response.status);
   }
   return (await response.json()) as T;
+}
+
+export async function login(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; csrf_token: string }> {
+  return request<{ ok: boolean; csrf_token: string }>("/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function logout(): Promise<void> {
+  await request("/auth/logout", { method: "POST" });
+}
+
+export async function verifySession(): Promise<{ user_id: string }> {
+  return request<{ user_id: string }>("/auth/verify");
+}
+
+export async function listTargets(): Promise<Target[]> {
+  return request<Target[]>("/targets");
+}
+
+export async function getSettings(): Promise<SettingsResponse> {
+  return request<SettingsResponse>("/settings");
 }
 
 export async function listRuns(): Promise<RunSummary[]> {
@@ -119,6 +215,7 @@ export async function createRun(input: {
   target_url: string;
   objective: string;
   mode?: string;
+  budget?: { limit_units: number };
 }): Promise<RunSummary> {
   return request<RunSummary>("/runs", {
     method: "POST",
@@ -139,8 +236,14 @@ export async function getRunProgress(runId: string): Promise<RunProgress> {
   return request<RunProgress>(`/runs/${runId}/progress`);
 }
 
-export async function getRunFindings(runId: string): Promise<FindingSummary[]> {
-  return request<FindingSummary[]>(`/runs/${runId}/findings`);
+export async function getRunFindings(
+  runId: string,
+  verificationStatus?: string
+): Promise<FindingSummary[]> {
+  const query = verificationStatus
+    ? `?verification_status=${encodeURIComponent(verificationStatus)}`
+    : "";
+  return request<FindingSummary[]>(`/runs/${runId}/findings${query}`);
 }
 
 export async function getFinding(findingId: string): Promise<FindingDetail> {

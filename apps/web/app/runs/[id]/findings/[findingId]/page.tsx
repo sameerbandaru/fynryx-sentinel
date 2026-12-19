@@ -16,12 +16,33 @@ import {
   type FindingDetail,
 } from "../../../../../lib/api/client";
 
+type TraceStepView = {
+  tool: string;
+  detail: string;
+};
+
 type ArtifactState = {
   item: EvidenceItem;
   view: ArtifactView;
   content?: string;
   imageUrl?: string;
+  steps?: TraceStepView[];
 };
+
+function parseTrace(content: string): TraceStepView[] {
+  try {
+    const parsed = JSON.parse(content);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((step) => step && typeof step === "object")
+      .map((step) => ({
+        tool: String(step.tool ?? "action"),
+        detail: JSON.stringify(step.params ?? {}),
+      }));
+  } catch {
+    return [];
+  }
+}
 
 async function loadEvidence(item: EvidenceItem): Promise<ArtifactState> {
   if (item.redaction_status === "WITHHELD") {
@@ -48,10 +69,12 @@ async function loadEvidence(item: EvidenceItem): Promise<ArtifactState> {
         imageUrl: URL.createObjectURL(blob),
       };
     }
+    const content = await response.text();
     return {
       item,
       view: { redaction_status: "CLEAN" },
-      content: await response.text(),
+      content,
+      steps: item.role === "trace" ? parseTrace(content) : undefined,
     };
   } catch {
     return { item, view: { redaction_status: "CLEAN", load_state: "error" } };
@@ -101,6 +124,8 @@ export default function FindingDetailPage() {
 
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
   const reload = () => setReloadKey((key) => key + 1);
+  const reproductionSteps =
+    artifacts.find((artifact) => artifact.item.role === "trace")?.steps ?? [];
 
   return (
     <article>
@@ -109,6 +134,12 @@ export default function FindingDetailPage() {
       </p>
       <h1>{finding.title}</h1>
       <dl className="mono">
+        <dt>Category</dt>
+        <dd>{finding.category}</dd>
+        <dt>Severity</dt>
+        <dd>{finding.severity}</dd>
+        <dt>Confidence</dt>
+        <dd>{finding.confidence}</dd>
         <dt>Verification</dt>
         <dd>{finding.verification_status}</dd>
         <dt>Evidence</dt>
@@ -119,9 +150,24 @@ export default function FindingDetailPage() {
         <dd>{finding.expected}</dd>
         <dt>Actual</dt>
         <dd>{finding.actual}</dd>
+        {finding.routes.length > 0 ? (
+          <>
+            <dt>Routes</dt>
+            <dd>{finding.routes.join(", ")}</dd>
+          </>
+        ) : null}
+        {finding.elements.length > 0 ? (
+          <>
+            <dt>Elements</dt>
+            <dd>{finding.elements.join(", ")}</dd>
+          </>
+        ) : null}
       </dl>
       {finding.verification_status !== "CONFIRMED" ? (
         <p>Suspected — not independently verified</p>
+      ) : null}
+      {finding.verification_status === "CONFIRMED" && !finding.release_eligible ? (
+        <p>Confirmed — evidence incomplete</p>
       ) : null}
       {finding.release_eligible ? <p>Fully confirmed</p> : null}
 
@@ -138,6 +184,20 @@ export default function FindingDetailPage() {
           ))}
         </ul>
       )}
+
+      {reproductionSteps.length > 0 ? (
+        <>
+          <h2>Reproduction steps</h2>
+          <ol>
+            {reproductionSteps.map((step, index) => (
+              <li key={`${index}-${step.tool}`}>
+                <span className="mono">{step.tool}</span>{" "}
+                <span className="mono">{step.detail}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
 
       <h2>Evidence</h2>
       {artifacts.length === 0 ? <p>No evidence artifacts recorded.</p> : null}

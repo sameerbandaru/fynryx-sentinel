@@ -31,10 +31,19 @@ def _markdown(snapshot) -> str:
         f"- State: {snapshot.get('state', '')}",
         f"- Termination reason: {snapshot.get('termination_reason') or 'none'}",
         f"- Partial: {'yes' if snapshot.get('partial') else 'no'}",
-        "",
-        "## Findings",
-        "",
     ]
+    if snapshot.get("target_url"):
+        lines.append(f"- Target: {snapshot['target_url']}")
+    if snapshot.get("objective"):
+        lines.append(f"- Objective: {snapshot['objective']}")
+    if snapshot.get("mode"):
+        lines.append(f"- Mode: {snapshot['mode']}")
+    budget = snapshot.get("budget") or {}
+    if budget:
+        lines.append(
+            f"- Budget: {budget.get('spent_units', 0)} / {budget.get('limit_units', 0)} units"
+        )
+    lines.extend(["", "## Findings", ""])
     findings = snapshot.get("findings") or []
     if not findings:
         lines.append("No findings recorded.")
@@ -43,13 +52,42 @@ def _markdown(snapshot) -> str:
             [
                 f"### Finding {finding.get('id', '')}",
                 "",
+                f"- Title: {finding.get('title', '')}",
+                f"- Category: {finding.get('category', '')}",
+                f"- Severity: {finding.get('severity', '')}",
+                f"- Confidence: {finding.get('confidence', '')}",
                 f"- Verification: {finding.get('verification_status', '')}",
                 f"- Evidence: {finding.get('evidence_completeness', '')}",
                 f"- Release eligible: "
                 f"{'yes' if finding.get('release_eligible') else 'no'}",
-                "",
+                f"- Expected: {finding.get('expected', '')}",
+                f"- Actual: {finding.get('actual', '')}",
             ]
         )
+        routes = finding.get("routes") or []
+        if routes:
+            lines.append(f"- Routes: {', '.join(str(route) for route in routes)}")
+        elements = finding.get("elements") or []
+        if elements:
+            lines.append(f"- Elements: {', '.join(str(el) for el in elements)}")
+        if finding.get("failure_signature"):
+            lines.append(f"- Failure signature: {finding['failure_signature']}")
+        attempts = finding.get("verification_attempts") or []
+        if attempts:
+            lines.extend(["", "#### Verification attempts", ""])
+            for attempt in attempts:
+                lines.append(
+                    f"- Attempt {attempt.get('attempt_no')}: {attempt.get('outcome')}"
+                )
+        evidence = finding.get("evidence") or []
+        if evidence:
+            lines.extend(["", "#### Evidence", ""])
+            for item in evidence:
+                lines.append(
+                    f"- {item.get('role')}: {item.get('kind')} "
+                    f"({item.get('redaction_status')})"
+                )
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 

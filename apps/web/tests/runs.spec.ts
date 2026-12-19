@@ -5,6 +5,7 @@ import { RUN_CANCELLED, RUN_COMPLETED } from "./fixtures";
 test("run creation rejects unauthorized target", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Target URL").fill("https://evil.example");
+  await page.getByLabel("Objective").fill("find defects");
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page.getByText("Target is not authorized")).toBeVisible();
 });

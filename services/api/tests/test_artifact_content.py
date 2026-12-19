@@ -46,6 +46,17 @@ def test_withheld_artifact_content_is_never_served(
     assert response.status_code == 410
 
 
+class _MissingStore:
+    def get(self, key):
+        raise RuntimeError("object missing")
+
+
+def test_unavailable_artifact_content_returns_404(auth_client, clean_artifact, monkeypatch):
+    monkeypatch.setattr(artifacts_route, "MinioArtifactStore", lambda: _MissingStore())
+    response = auth_client.get(_content_path(clean_artifact.id, "runs/clean.png"))
+    assert response.status_code == 404
+
+
 def test_unknown_artifact_content_returns_404(auth_client):
     response = auth_client.get(
         "/artifacts/00000000-0000-0000-0000-000000000000/content"

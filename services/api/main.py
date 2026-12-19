@@ -14,6 +14,8 @@ from routes.health import router as health_router
 from routes.progress import router as progress_router
 from routes.reports import router as reports_router
 from routes.runs import router as runs_router
+from routes.settings import router as settings_router
+from routes.targets import router as targets_router
 
 app = FastAPI(title="Fynryx Sentinel API")
 app.include_router(auth_router)
@@ -23,9 +25,11 @@ app.include_router(findings_router)
 app.include_router(progress_router)
 app.include_router(reports_router)
 app.include_router(artifacts_router)
+app.include_router(targets_router)
+app.include_router(settings_router)
 
 CSRF_EXEMPT = {"/auth/login", "/auth/logout"}
-PROTECTED_PREFIXES = ("/runs", "/findings", "/artifacts")
+PROTECTED_PREFIXES = ("/runs", "/findings", "/artifacts", "/targets", "/settings")
 RATE_LIMITER = RateLimiter(int(os.environ.get("RATE_LIMIT_PER_MINUTE", "600")))
 
 

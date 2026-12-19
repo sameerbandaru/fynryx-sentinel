@@ -4,8 +4,16 @@ import os
 from sentinel_runtime.outbox import enqueue
 from sqlalchemy import text
 
-DEFAULT_BUDGET = {"limit_units": 200}
+DEFAULT_BUDGET_UNITS = 200
 REDACTION_POLICY_VERSION = "v1"
+
+
+def default_budget() -> dict:
+    try:
+        limit = int(os.environ.get("RUN_BUDGET_UNITS", str(DEFAULT_BUDGET_UNITS)))
+    except ValueError:
+        limit = DEFAULT_BUDGET_UNITS
+    return {"limit_units": max(1, limit)}
 
 
 class AuthorizationError(Exception):
@@ -48,7 +56,24 @@ def _default_project(db):
     return project_id
 
 
+ALLOWED_MODES = {"OBSERVE", "SAFE_TEST", "SANDBOX"}
+
+
+def _validate_request(objective, mode, budget):
+    if not isinstance(objective, str) or not objective.strip():
+        raise AuthorizationError("objective is required", 422)
+    if mode is not None and mode not in ALLOWED_MODES:
+        raise AuthorizationError("invalid execution mode", 422)
+    if budget is not None:
+        if not isinstance(budget, dict):
+            raise AuthorizationError("invalid budget", 422)
+        limit = budget.get("limit_units")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise AuthorizationError("budget limit_units must be a positive integer", 422)
+
+
 def create_run(db, user_id, target_url, objective, mode=None, budget=None):
+    _validate_request(objective, mode, budget)
     admit(db)
     target = db.execute(
         text(
@@ -67,10 +92,11 @@ def create_run(db, user_id, target_url, objective, mode=None, budget=None):
     if not target.valid:
         raise AuthorizationError("target authorization expired or revoked", 403)
 
+    selected_budget = budget or default_budget()
     snapshot = {
         "authorized_domains": [target.url_pattern],
         "mode": mode or target.mode,
-        "budget": budget or DEFAULT_BUDGET,
+        "budget": selected_budget,
         "redaction_policy_version": REDACTION_POLICY_VERSION,
         "policy_epoch": 1,
     }
@@ -81,7 +107,7 @@ def create_run(db, user_id, target_url, objective, mode=None, budget=None):
                 policy_snapshot, policy_epoch, budget_limit_units)
                values (gen_random_uuid(), :p, :t, :u, :o, 'QUEUED',
                        cast(:s as jsonb), 1, :b)
-               returning id, state, policy_snapshot, created_at"""
+               returning id, state, target_url, objective, policy_snapshot, created_at"""
         ),
         {
             "p": _default_project(db),
@@ -89,7 +115,7 @@ def create_run(db, user_id, target_url, objective, mode=None, budget=None):
             "u": target_url,
             "o": objective,
             "s": json.dumps(snapshot),
-            "b": (budget or DEFAULT_BUDGET)["limit_units"],
+            "b": selected_budget["limit_units"],
         },
     ).first()
     enqueue(db, str(run.id), "run.created", {"run_id": str(run.id)})
@@ -102,6 +128,7 @@ def serialize_run(row):
         "state": row.state,
         "policy_snapshot": row.policy_snapshot,
         "target_url": getattr(row, "target_url", None),
+        "objective": getattr(row, "objective", None),
         "created_at": getattr(row, "created_at", None).isoformat()
         if getattr(row, "created_at", None)
         else None,

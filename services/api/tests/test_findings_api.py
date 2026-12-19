@@ -5,6 +5,37 @@ def test_finding_response_separates_statuses(auth_client, confirmed_finding):
     assert f["release_eligible"] is True
 
 
+def test_findings_list_can_filter_by_verification_status(auth_client, db, confirmed_finding):
+    run_id = confirmed_finding.run_id if hasattr(confirmed_finding, "run_id") else None
+    if run_id is None:
+        run_id = db.scalar(
+            "select run_id from findings where id=:id", {"id": confirmed_finding.id}
+        )
+    db.execute(
+        """insert into findings
+           (id, run_id, fingerprint, category, title, severity, confidence,
+            verification_status, evidence_completeness, release_eligible,
+            expected, actual, routes, elements, failure_signature)
+           values (gen_random_uuid(), :r, 'fp2', 'FUNCTIONAL', 'Other wrong',
+                   'low', 0.2, 'UNVERIFIED', 'INCOMPLETE', false,
+                   'x', 'y', '[]'::jsonb, '[]'::jsonb, 'sig2')""",
+        {"r": run_id},
+    )
+    db.commit()
+    all_findings = auth_client.get(f"/runs/{run_id}/findings").json()
+    assert {item["verification_status"] for item in all_findings} == {"CONFIRMED", "UNVERIFIED"}
+    confirmed = auth_client.get(
+        f"/runs/{run_id}/findings", params={"verification_status": "CONFIRMED"}
+    ).json()
+    assert [item["title"] for item in confirmed] == ["Total wrong"]
+    assert (
+        auth_client.get(
+            f"/runs/{run_id}/findings", params={"verification_status": "BOGUS"}
+        ).status_code
+        == 422
+    )
+
+
 def test_finding_detail_includes_evidence_and_attempts(auth_client, db, confirmed_finding):
     artifact_id = db.scalar(
         """insert into artifacts

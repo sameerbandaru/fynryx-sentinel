@@ -27,3 +27,37 @@ def test_expired_authorization_is_rejected(auth_client, expired_target):
         json={"target_url": expired_target.url, "objective": "x"},
     )
     assert r.status_code == 403
+
+
+def test_run_validates_mode_budget_and_objective(auth_client, seeded_target):
+    invalid = [
+        {"target_url": seeded_target.url, "objective": "x", "mode": "BOGUS"},
+        {
+            "target_url": seeded_target.url,
+            "objective": "x",
+            "budget": {"limit_units": 0},
+        },
+        {
+            "target_url": seeded_target.url,
+            "objective": "x",
+            "budget": {"limit_units": "lots"},
+        },
+        {"target_url": seeded_target.url, "objective": "   "},
+    ]
+    for payload in invalid:
+        assert auth_client.post("/runs", json=payload).status_code == 422
+
+    response = auth_client.post(
+        "/runs",
+        json={
+            "target_url": seeded_target.url,
+            "objective": "observe mode",
+            "mode": "OBSERVE",
+            "budget": {"limit_units": 150},
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["policy_snapshot"]["mode"] == "OBSERVE"
+    assert body["policy_snapshot"]["budget"] == {"limit_units": 150}
+    assert body["objective"] == "observe mode"

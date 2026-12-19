@@ -43,6 +43,9 @@ export default function RunsPage() {
                 {run.state}
               </span>{" "}
               <span className="mono">{run.target_url}</span>
+              {run.objective ? (
+                <span> — {run.objective}</span>
+              ) : null}
             </li>
           ))}
         </ul>

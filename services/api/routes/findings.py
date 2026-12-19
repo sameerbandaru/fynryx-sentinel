@@ -29,16 +29,19 @@ def serialize(row):
 
 
 @router.get("/runs/{run_id}/findings")
-def list_findings(run_id: str):
+def list_findings(run_id: str, verification_status: str | None = None):
+    allowed = {"CONFIRMED", "INTERMITTENT", "UNVERIFIED", "INCONCLUSIVE"}
+    if verification_status is not None and verification_status not in allowed:
+        raise HTTPException(status_code=422, detail="invalid verification status")
+    sql = f"""select {_COLUMNS} from findings
+              where run_id = cast(:id as uuid)"""
+    params = {"id": run_id}
+    if verification_status is not None:
+        sql += " and verification_status = :status"
+        params["status"] = verification_status
+    sql += " order by release_eligible desc, verification_status, id"
     with SessionLocal() as db:
-        rows = db.execute(
-            text(
-                f"""select {_COLUMNS} from findings
-                    where run_id = cast(:id as uuid)
-                    order by release_eligible desc, verification_status, id"""
-            ),
-            {"id": run_id},
-        ).fetchall()
+        rows = db.execute(text(sql), params).fetchall()
     return [serialize(r) for r in rows]
 
 

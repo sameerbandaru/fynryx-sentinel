@@ -171,6 +171,15 @@ def seed(db, store):
             {"id": run_id, "p": project_id, "state": state, "pol": policy},
         )
 
+    db.execute(
+        text(
+            """insert into journeys (id, run_id, discovered_by, steps, routes, status)
+               values (gen_random_uuid(), cast(:r as uuid), 'agent-1', '[]'::jsonb,
+                       '["/search", "/results", "/checkout"]'::jsonb, 'TESTED')"""
+        ),
+        {"r": COMPLETED_RUN},
+    )
+
     _finding(
         db,
         FINDING_CONFIRMED,
@@ -229,7 +238,10 @@ def seed(db, store):
         COMPLETED_RUN,
         kind="trace",
         content_type="application/json",
-        data=b"[]",
+        data=(
+            b'[{"tool": "navigate", "params": {"url": "http://demo-booking/checkout"}},'
+            b' {"tool": "click", "params": {"ref": "#book"}}]'
+        ),
     )
     action_log = _artifact(
         db,

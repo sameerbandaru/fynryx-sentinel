@@ -40,6 +40,8 @@ test("verified finding shows screenshot, trace, both attempts, and export", asyn
   await expect(page.getByText("Attempt 2:")).toBeVisible();
   await expect(page.getByRole("img", { name: "screenshot evidence" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "trace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reproduction steps" })).toBeVisible();
+  await expect(page.getByText("navigate", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export report (Markdown)" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export report (JSON)" })).toBeVisible();
 });

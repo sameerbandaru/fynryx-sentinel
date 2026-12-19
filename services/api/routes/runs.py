@@ -37,7 +37,10 @@ def create(payload: RunIn, request: Request):
 def list_runs():
     with SessionLocal() as db:
         rows = db.execute(
-            text("select id, state, target_url, policy_snapshot, created_at from runs order by created_at desc")
+            text(
+                """select id, state, target_url, objective, policy_snapshot, created_at
+                   from runs order by created_at desc"""
+            )
         ).fetchall()
     return [serialize_run(r) for r in rows]
 
@@ -47,7 +50,7 @@ def get_run(run_id: str):
     with SessionLocal() as db:
         row = db.execute(
             text(
-                """select id, state, target_url, policy_snapshot, created_at
+                """select id, state, target_url, objective, policy_snapshot, created_at
                    from runs where id = cast(:id as uuid)"""
             ),
             {"id": run_id},

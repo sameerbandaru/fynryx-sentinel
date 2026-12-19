@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { RunState } from "../../../components/run-state";
 import {
@@ -15,12 +15,43 @@ import {
 
 const ACTIVE = new Set(["QUEUED", "RUNNING", "VERIFYING", "FINALIZING"]);
 const PARTIAL = new Set(["CANCELLED", "TIMED_OUT", "BUDGET_EXCEEDED", "FAILED"]);
+const TERMINAL = new Set([
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+  "TIMED_OUT",
+  "BUDGET_EXCEEDED",
+]);
+const FILTERS = [
+  "ALL",
+  "CONFIRMED",
+  "INTERMITTENT",
+  "UNVERIFIED",
+  "INCONCLUSIVE",
+] as const;
+
+type Filter = (typeof FILTERS)[number];
+
+function findingLabel(finding: FindingSummary): string {
+  if (finding.verification_status === "CONFIRMED") {
+    return finding.release_eligible ? "Fully confirmed" : "Confirmed — evidence incomplete";
+  }
+  return finding.verification_status;
+}
+
+function findingTone(finding: FindingSummary): string {
+  if (finding.verification_status === "CONFIRMED") {
+    return finding.release_eligible ? "verified" : "suspected";
+  }
+  return "suspected";
+}
 
 export default function RunDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const [findings, setFindings] = useState<FindingSummary[]>([]);
+  const [filter, setFilter] = useState<Filter>("ALL");
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -47,6 +78,23 @@ export default function RunDetailPage() {
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
   }, [progress, load]);
+
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { ALL: findings.length };
+    for (const finding of findings) {
+      result[finding.verification_status] =
+        (result[finding.verification_status] ?? 0) + 1;
+    }
+    return result;
+  }, [findings]);
+
+  const visibleFindings = useMemo(
+    () =>
+      filter === "ALL"
+        ? findings
+        : findings.filter((finding) => finding.verification_status === filter),
+    [findings, filter]
+  );
 
   async function cancel() {
     setCancelling(true);
@@ -79,6 +127,8 @@ export default function RunDetailPage() {
   }
 
   const partial = PARTIAL.has(progress.state);
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
+  const journeys = progress.journeys ?? [];
 
   return (
     <section>
@@ -99,8 +149,40 @@ export default function RunDetailPage() {
         </div>
       ) : null}
       {progress.state === "COMPLETED" ? <p>Audit complete.</p> : null}
+      {TERMINAL.has(progress.state) ? (
+        <p>
+          <a href={`${apiBase}/runs/${id}/report.md`}>Export report (Markdown)</a>{" "}
+          <a href={`${apiBase}/runs/${id}/report`}>Export report (JSON)</a>
+        </p>
+      ) : null}
 
       <dl className="mono">
+        {progress.target_url ? (
+          <>
+            <dt>Target</dt>
+            <dd>{progress.target_url}</dd>
+          </>
+        ) : null}
+        {progress.objective ? (
+          <>
+            <dt>Objective</dt>
+            <dd>{progress.objective}</dd>
+          </>
+        ) : null}
+        {progress.mode ? (
+          <>
+            <dt>Mode</dt>
+            <dd>{progress.mode}</dd>
+          </>
+        ) : null}
+        {progress.budget ? (
+          <>
+            <dt>Budget</dt>
+            <dd>
+              {progress.budget.spent_units} / {progress.budget.limit_units} units
+            </dd>
+          </>
+        ) : null}
         <dt>Journeys</dt>
         <dd>{progress.journeys_count}</dd>
         <dt>Candidates</dt>
@@ -122,20 +204,62 @@ export default function RunDetailPage() {
         </ul>
       )}
 
+      <h2>Journeys</h2>
+      {journeys.length === 0 ? (
+        <p>No journeys discovered yet.</p>
+      ) : (
+        <ul>
+          {journeys.map((journey) => (
+            <li key={journey.id}>
+              <span className="mono">{journey.routes.join(" → ") || "no routes"}</span>{" "}
+              <span className="status" data-tone="muted">
+                {journey.status}
+              </span>{" "}
+              <span>
+                {journey.step_count} steps
+                {journey.discovered_by ? ` · ${journey.discovered_by}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <h2>Findings</h2>
       {findings.length === 0 ? (
         <p>No findings recorded.</p>
       ) : (
-        <ul>
-          {findings.map((finding) => (
-            <li key={finding.id}>
-              <Link href={`/runs/${id}/findings/${finding.id}`}>
-                {finding.title}
-              </Link>{" "}
-              <span className="mono">{finding.verification_status}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <label>
+            Filter by verification status
+            <select
+              aria-label="Filter by verification status"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as Filter)}
+            >
+              {FILTERS.map((value) => (
+                <option key={value} value={value}>
+                  {value} ({counts[value] ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
+          {visibleFindings.length === 0 ? (
+            <p>No findings with this verification status.</p>
+          ) : (
+            <ul>
+              {visibleFindings.map((finding) => (
+                <li key={finding.id}>
+                  <Link href={`/runs/${id}/findings/${finding.id}`}>
+                    {finding.title}
+                  </Link>{" "}
+                  <span className="status" data-tone={findingTone(finding)}>
+                    {findingLabel(finding)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );

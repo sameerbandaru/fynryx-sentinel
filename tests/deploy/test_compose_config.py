@@ -24,6 +24,8 @@ def test_compose_defines_required_services():
 def test_no_anonymous_run_creation():
     config = (ROOT / "infrastructure" / "Caddyfile").read_text()
     assert "basicauth" in config or "forward_auth" in config
+    # The login page and auth endpoints must remain reachable without a session.
+    assert "not path /login /api/auth/login" in config
 
 
 def test_browser_service_is_restricted():
