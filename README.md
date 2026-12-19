@@ -153,10 +153,23 @@ From a verified finding, Sentinel produces:
    - `2` — no trustworthy decision (invalid input, partial/failed run, missing coverage,
      mismatched target/build, or inconsistent expectation evidence).
 
-## Screens (seeded UI fixtures)
+## Verified broken vs fixed round trip (real demo-booking previews)
 
-> The screenshots below are generated from seeded UI-test data to exercise interface states.
-> They are not a claim of autonomous discovery. A live Nexus-backed run is separate.
+The generated test at `docs/demo/example-regression.spec.ts` was run unchanged
+(SHA-256 `745c92cab098d8d190607cff69426fba1ee13611c34850e92071738dcdc14135`)
+against two isolated demo-booking previews, twice each with retries disabled:
+
+| Build | Attempt 1 | Attempt 2 |
+|---|---|---|
+| Defective candidate | `assertion_failed` (expected `360.00`, received `120.00`) | `assertion_failed` (same) |
+| Clean reference | `passed` | `passed` |
+
+Decision: **`REGRESSION`**. Full record: `docs/qualification/2026-12-20-build-comparison.md`.
+
+## UI preview (seeded interface fixtures)
+
+> These screenshots use seeded UI-test data to exercise interface states; they are not a
+> claim of autonomous discovery.
 
 ![Finding detail with verification and evidence](docs/demo/assets/04-finding-detail.png)
 

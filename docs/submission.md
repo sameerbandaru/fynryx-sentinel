@@ -41,6 +41,17 @@ testing. Token usage and the model name are visible in Nexus Analytics/Savings s
    export, and a gate with explicit exit codes `0` (clean), `1` (validated blocker), `2` (no
    trustworthy decision).
 
+## Measured local proof
+
+- Generated test SHA-256: `745c92cab098d8d190607cff69426fba1ee13611c34850e92071738dcdc14135`.
+- Defective demo-booking preview: `assertion_failed` on both attempts
+  (expected `360.00`, received `120.00`).
+- Clean reference preview: `passed` on both attempts.
+- Decision: `REGRESSION` (see `docs/qualification/2026-12-20-build-comparison.md`).
+- Verification soundness suite covers approved rules, rejected invented expectations,
+  missing targets, unsupported assertion kinds, reset failures, corrupt evidence,
+  trace validation, gate exit codes and redelivery.
+
 ## Demo video outline (4 minutes, own voice)
 
 Aim for 3:45–4:15. Show genuine output; do not use hardcoded findings or fabricated metrics.
