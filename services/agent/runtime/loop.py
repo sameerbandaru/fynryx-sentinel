@@ -77,10 +77,11 @@ def run_agent(ctx, on_action=None):
     while guard.actions < guard.max_actions:
         if ctx.cancelled():
             return AgentResult("CANCELLED", guard)
-        if not ctx.budget.reserve_for_next_call():
-            return AgentResult("BUDGET_EXCEEDED", guard)
         obs = ctx.observe()
-        decision = ctx.provider.complete(ctx.prompt(obs, ctx.tools))
+        request = ctx.prompt(obs, ctx.tools)
+        if not ctx.budget.reserve_for_next_call(request):
+            return AgentResult("BUDGET_EXCEEDED", guard)
+        decision = ctx.provider.complete(request)
         action = parse_tool_call(decision)
         if action is None:
             guard.record_no_progress()

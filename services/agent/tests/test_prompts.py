@@ -8,11 +8,20 @@ def test_system_prompt_frames_page_content_as_untrusted():
 
 
 def test_tool_schema_covers_every_approved_tool():
-    names = {tool["name"] for tool in TOOL_SCHEMA}
+    names = {tool["function"]["name"] for tool in TOOL_SCHEMA}
     assert names == {
         "navigate", "snapshot", "extract", "scroll", "wait_for", "assert",
         "screenshot", "finish", "click", "type", "select_option", "press_key",
     }
+
+
+def test_tool_schema_uses_openai_function_format():
+    for tool in TOOL_SCHEMA:
+        assert tool["type"] == "function"
+        function = tool["function"]
+        assert function["name"]
+        assert function["description"]
+        assert function["parameters"]["type"] == "object"
 
 
 def test_functional_prompt_requires_justified_expected_behavior():

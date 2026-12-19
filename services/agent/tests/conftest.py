@@ -73,7 +73,7 @@ class FakeLimits:
 
 
 class FakeBudget:
-    def reserve_for_next_call(self):
+    def reserve_for_next_call(self, request=None):
         return True
 
 

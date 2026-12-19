@@ -1,3 +1,5 @@
+import json
+import math
 import time
 
 import httpx
@@ -32,12 +34,31 @@ class OpenAICompatibleProvider:
     def model_for(self, role: str) -> str:
         return self._models[role]
 
+    def _cost_units(self, input_tokens: int, output_tokens: int) -> int:
+        total = input_tokens * max(0, self._pricing["input"]) + output_tokens * max(
+            0, self._pricing["output"]
+        )
+        if total <= 0:
+            return 0
+        return math.ceil(total / 1000)
+
+    def _prompt_upper_bound_tokens(self, request) -> int:
+        # Conservative upper bound: one token per serialized character. Real
+        # tokenizers produce fewer tokens than characters for JSON payloads.
+        payload = json.dumps(
+            {"messages": request.messages, "tools": request.tools or []},
+            default=str,
+        )
+        return max(1, len(payload))
+
     def estimate_max_cost(self, request) -> int:
+        """Pricing is configured in budget units per 1K tokens."""
         output = request.max_output_tokens or 1000
-        return output * self._pricing["output"]
+        input_upper_bound = self._prompt_upper_bound_tokens(request)
+        return self._cost_units(input_upper_bound, output)
 
     def price_usage(self, usage) -> int:
-        return usage.input_tokens * self._pricing["input"] + usage.output_tokens * self._pricing["output"]
+        return self._cost_units(usage.input_tokens, usage.output_tokens)
 
     def complete(self, request):
         if request.images and not self._capabilities.vision:

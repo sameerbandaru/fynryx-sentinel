@@ -21,20 +21,47 @@ _COLLECT_JS = """() => {
     out[el.getAttribute('data-testid')] = el.innerText || el.value || '';
   });
   document.querySelectorAll('[id]').forEach((el) => {
+    const tag = (el.tagName || '').toLowerCase();
+    if (['script', 'style', 'link', 'meta', 'noscript'].includes(tag)) return;
     if (!(el.id in out)) out[el.id] = el.innerText || el.value || '';
   });
   out.title = document.title;
+  out._text = ((document.body && document.body.innerText) || '').slice(0, 1200);
   return out;
 }"""
 
 _ARIA_JS = """() => {
   const parts = [];
   const walk = (el, depth) => {
-    const role = el.getAttribute && el.getAttribute('role');
-    const label = el.getAttribute && (el.getAttribute('aria-label') || el.innerText || '');
-    if (role || el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT') {
-      parts.push(' '.repeat(depth) + (role || el.tagName.toLowerCase()) + ' ' +
-        String(label).trim().split('\\n')[0].slice(0, 80));
+    const tag = (el.tagName || '').toLowerCase();
+    const roleAttr = el.getAttribute && el.getAttribute('role');
+    const interactive = roleAttr ||
+      ['button', 'a', 'input', 'select', 'textarea'].includes(tag);
+    if (interactive) {
+      let role = roleAttr;
+      if (!role) {
+        if (tag === 'select') role = 'combobox';
+        else if (tag === 'input') {
+          const type = (el.type || 'text').toLowerCase();
+          role = ['checkbox', 'radio', 'button', 'submit'].includes(type) ? type : 'textbox';
+        } else if (tag === 'textarea') role = 'textbox';
+        else role = tag;
+      }
+      const label = (el.getAttribute && (el.getAttribute('aria-label') ||
+        el.getAttribute('placeholder') || el.getAttribute('name'))) ||
+        el.innerText || '';
+      let extra = '';
+      if (tag === 'select') {
+        const options = [...(el.options || [])].map((o) => o.value).join('|');
+        extra = ` value=${el.value} options=[${options}]`;
+      } else if (tag === 'input' || tag === 'textarea') {
+        const type = (el.type || 'text').toLowerCase();
+        if (type !== 'password') {
+          extra = ` value=${String(el.value || '').slice(0, 60)}`;
+        }
+      }
+      parts.push(' '.repeat(depth) + role + ': ' +
+        String(label).trim().split('\\n')[0].slice(0, 80) + extra);
     }
     for (const child of el.children || []) walk(child, depth + 1);
   };
@@ -111,6 +138,7 @@ class PlaywrightContext:
             raise ExecutionLimit("max browser actions exceeded")
         try:
             self._dispatch(action)
+            self._settle_after(action)
             return ActionResult(
                 ok=True,
                 action=action.model_dump(),
@@ -130,6 +158,20 @@ class PlaywrightContext:
                 state_hash=self.observe().state_hash(),
                 error=f"{type(exc).__name__}: {exc}",
             )
+
+    def _settle_after(self, action) -> None:
+        params = action.params or {}
+        if action.tool == "click" or action.tool == "press_key" or (
+            action.tool == "type" and params.get("submit")
+        ):
+            try:
+                self._page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+            except Exception:
+                pass
+            try:
+                self._page.wait_for_timeout(250)
+            except Exception:
+                pass
 
     def reset_state(self, seed: int) -> None:
         if self._reset_url and self._verifier_token:

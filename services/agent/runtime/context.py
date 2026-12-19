@@ -1,6 +1,8 @@
 """Production AgentContext: lease, budget, cancellation, policy, persistence."""
 
+import json
 import threading
+import uuid
 from types import SimpleNamespace
 
 from browser.interface import ActionResult
@@ -42,8 +44,8 @@ class _BudgetGate:
     def __init__(self, ctx):
         self._ctx = ctx
 
-    def reserve_for_next_call(self) -> bool:
-        return self._ctx.reserve_next()
+    def reserve_for_next_call(self, request=None) -> bool:
+        return self._ctx.reserve_next(request)
 
 
 class AgentContext:
@@ -83,6 +85,23 @@ class AgentContext:
         self.provider = _SettlingProvider(provider, self)
         self.budget = _BudgetGate(self)
         self._provider = provider
+        self.journey = None
+        self._run_meta_cache = None
+        self.action_history: list[dict] = []
+        self.transcript: list[dict] = []
+
+    def set_journey(self, journey) -> None:
+        self.journey = journey
+
+    def _run_meta(self):
+        if self._run_meta_cache is None:
+            from sqlalchemy import text
+
+            self._run_meta_cache = self.db.execute(
+                text("select target_url, objective from runs where id=:id"),
+                {"id": self.lease.run_id},
+            ).first()
+        return self._run_meta_cache
 
     # -- loop protocol -------------------------------------------------------
     def cancelled(self) -> bool:
@@ -108,12 +127,45 @@ class AgentContext:
             if self.role == "FUNCTIONAL"
             else explorer_system_prompt()
         )
+        meta = self._run_meta()
+        if meta is not None:
+            system += (
+                f"\nAuthorized target URL: {meta.target_url}"
+                f"\nAssigned objective: {meta.objective}"
+            )
+        if self.role == "FUNCTIONAL" and self.journey is not None:
+            routes = list(getattr(self.journey, "routes", None) or [])
+            steps = list(getattr(self.journey, "steps", None) or [])
+            system += (
+                f"\nClaimed journey routes: {json.dumps(routes)}"
+                f"\nClaimed journey steps: {json.dumps(steps, default=str)[:4000]}"
+            )
+        if not obs.url or obs.url == "about:blank":
+            system += (
+                "\nThe browser is currently on a blank page. Use navigate with the "
+                "authorized target URL before inspecting or interacting with the page."
+            )
+        if self.action_history:
+            recent = self.action_history[-12:]
+            system += (
+                "\nRecent actions (oldest first): "
+                + json.dumps(recent, default=str)[:4000]
+                + "\nThe user message below is the current page state after your previous "
+                "action. Do not repeat an action that already succeeded unless the page "
+                "changed. Choose the next concrete action toward the assigned objective."
+            )
+            if self.action_history[-1]["tool"] == "snapshot":
+                system += (
+                    "\nYou already have the current page state above; calling snapshot again "
+                    "will not change it. Perform a click, navigate, type, select_option, "
+                    "assert, or finish action instead."
+                )
+        messages = [{"role": "system", "content": system}]
+        messages.extend(self.transcript[-20:])
+        messages.append({"role": "user", "content": observation.model_dump_json()})
         return InferenceRequest(
             model=self.model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": observation.model_dump_json()},
-            ],
+            messages=messages,
             tools=tools,
             max_output_tokens=self.max_output_tokens,
         )
@@ -136,11 +188,56 @@ class AgentContext:
                 "element_present": action.params.get("ref"),
             },
         )
-        self.trace_steps.append(step)
-        return self.browser_ctx.act(action)
+        result = self.browser_ctx.act(action)
+        if result.ok:
+            self.trace_steps.append(step)
+        call_id = f"call_{uuid.uuid4().hex[:24]}"
+        self.transcript.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": call_id,
+                        "type": "function",
+                        "function": {
+                            "name": action.tool,
+                            "arguments": json.dumps(action.params, default=str),
+                        },
+                    }
+                ],
+            }
+        )
+        self.transcript.append(
+            {
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": json.dumps(
+                    {"ok": result.ok, "error": result.error}, default=str
+                ),
+            }
+        )
+        self.action_history.append(
+            {
+                "tool": action.tool,
+                "params": action.params,
+                "ok": result.ok,
+                "error": result.error,
+            }
+        )
+        return result
 
     def observe_denial(self, reason) -> None:
         state = self.browser_ctx.observe()
+        self.action_history.append(
+            {"tool": "denied", "params": {}, "ok": False, "error": reason}
+        )
+        self.transcript.append(
+            {
+                "role": "user",
+                "content": json.dumps({"policy_denied": reason}),
+            }
+        )
         self.trace_steps.append(
             record_step(
                 AgentAction(tool="snapshot", params={"denied": reason}),
@@ -161,14 +258,15 @@ class AgentContext:
         ).scalar()
         return int(row or 0)
 
-    def reserve_next(self) -> bool:
+    def reserve_next(self, request=None) -> bool:
         from budget import BudgetExceeded, reserve
 
-        request = InferenceRequest(
-            model=self.model,
-            messages=[],
-            max_output_tokens=self.max_output_tokens,
-        )
+        if request is None:
+            request = InferenceRequest(
+                model=self.model,
+                messages=[],
+                max_output_tokens=self.max_output_tokens,
+            )
         try:
             estimate = self._provider.estimate_max_cost(request)
         except Exception:

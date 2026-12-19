@@ -34,5 +34,7 @@ class FunctionalAgent:
             self._emit(candidate)
 
         journey = self._claim() if callable(self._claim) else None
+        if journey is not None and hasattr(ctx, "set_journey"):
+            ctx.set_journey(journey)
         result = run_agent(ctx, on_action=on_action)
         return result, journey
