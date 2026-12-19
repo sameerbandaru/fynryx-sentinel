@@ -9,6 +9,7 @@ from agent_worker import (
     PROCESSING,
     QUEUE,
     _requeue_processing,
+    _take_job,
     consume_job,
 )
 from browser.fake_engine import FakeBrowserEngine
@@ -126,7 +127,7 @@ def test_crash_before_ack_leaves_job_recoverable(db):
     db.commit()
 
     # Worker moves the job to processing and crashes before acknowledging.
-    client.blmove(QUEUE, PROCESSING, timeout=1, src="LEFT", dest="RIGHT")
+    assert _take_job(client) is not None
     assert client.llen(PROCESSING) == 1
     assert client.llen(QUEUE) == 1
 

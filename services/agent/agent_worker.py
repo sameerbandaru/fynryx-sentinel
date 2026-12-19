@@ -9,6 +9,7 @@ ALLOW_FAKE_PROVIDER=1 is set explicitly (deterministic tests only).
 
 import json
 import os
+import time
 
 import redis
 from browser.engine import PlaywrightEngine
@@ -162,9 +163,30 @@ def process_job(db, job, engine, provider, store):
     return handle_job(db, job, engine, provider, store)
 
 
+def _take_job(client):
+    """Pop the next job in FIFO order into the processing list.
+
+    Uses BLMOVE on Redis 6.2+; falls back to a bounded LPOP/RPUSH poll for
+    older servers so local development on Redis 6 remains functional.
+    """
+    try:
+        return client.blmove(QUEUE, PROCESSING, timeout=5, src="LEFT", dest="RIGHT")
+    except Exception as exc:
+        if "unknown command" not in str(exc).lower():
+            raise
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        raw = client.lpop(QUEUE)
+        if raw is not None:
+            client.rpush(PROCESSING, raw)
+            return raw
+        time.sleep(0.1)
+    return None
+
+
 def consume_job(client, engine, provider, store, session_factory=SessionLocal) -> bool:
     """Move one job to the processing list, execute it, then acknowledge it."""
-    raw_job = client.blmove(QUEUE, PROCESSING, timeout=5, src="LEFT", dest="RIGHT")
+    raw_job = _take_job(client)
     if raw_job is None:
         return False
     job = json.loads(raw_job)
