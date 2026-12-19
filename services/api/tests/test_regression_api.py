@@ -76,6 +76,16 @@ def test_regression_export_requires_authentication(client):
     ).status_code == 401
 
 
+def _marker(code: str) -> dict:
+    lines = [
+        line[len("// SENTINEL_ASSERTION: ") :].strip()
+        for line in code.splitlines()
+        if line.startswith("// SENTINEL_ASSERTION: ")
+    ]
+    assert len(lines) == 1
+    return json.loads(lines[0])
+
+
 def test_regression_export_generates_playwright_test_from_trace(
     auth_client, db, confirmed_finding, monkeypatch
 ):
@@ -91,7 +101,58 @@ def test_regression_export_generates_playwright_test_from_trace(
     assert 'await page.goto("/checkout");' in code
     assert 'page.getByRole("combobox", { name: "Seats", exact: true }).selectOption("3")' in code
     assert 'page.getByRole("button", { name: "Continue", exact: true }).click()' in code
-    assert 'await expect(page.locator("#total")).toContainText("360.00");' in code
+    assert "function parseDecimal" in code
+    assert "function recordMeasurement" in code
+    assert "SENTINEL_MEASUREMENT_PATH" in code
+    assert 'actual.includes("360.00")' in code
+    assert _marker(code) == {
+        "kind": "TEXT_CONTAINS",
+        "target": "#total",
+        "expected": "360.00",
+    }
+    # Exact artifact bytes are canonical LF UTF-8 with a stable digest header.
+    assert b"\r\n" not in response.content
+    assert response.headers["x-sentinel-artifact-sha256"] == hashlib.sha256(
+        response.content
+    ).hexdigest()
+    assert response.content == code.encode("utf-8")
+
+
+def test_regression_export_aligns_numeric_and_path_semantics(
+    auth_client, db, confirmed_finding, monkeypatch
+):
+    _prepare(db, confirmed_finding.id, monkeypatch)
+    db.execute(
+        """update findings
+           set assertion = '{"kind": "NUMERIC_EQUALS", "target": "#total",
+                             "expected": "360.00"}'::jsonb
+           where id=:id""",
+        {"id": confirmed_finding.id},
+    )
+    db.commit()
+    numeric = auth_client.get(f"/findings/{confirmed_finding.id}/regression")
+    assert numeric.status_code == 200
+    code = numeric.text
+    assert "parseDecimal(\"360.00\")" in code
+    assert "actualNumber === expectedNumber" in code
+    assert _marker(code)["kind"] == "NUMERIC_EQUALS"
+    assert "toHaveText" not in code
+
+    db.execute(
+        """update findings
+           set assertion = '{"kind": "URL_PATH_EQUALS", "target": "path",
+                             "expected": "/login"}'::jsonb
+           where id=:id""",
+        {"id": confirmed_finding.id},
+    )
+    db.commit()
+    path = auth_client.get(f"/findings/{confirmed_finding.id}/regression")
+    assert path.status_code == 200
+    code = path.text
+    assert "new URL(rawUrl).pathname" in code
+    assert 'actual === "/login"' in code
+    assert _marker(code)["kind"] == "URL_PATH_EQUALS"
+    assert "toHaveURL" not in code
 
 
 def test_regression_export_rejects_missing_or_unsupported_trace(

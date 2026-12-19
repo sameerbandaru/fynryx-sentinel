@@ -1,14 +1,18 @@
 """Generate a standalone Playwright regression test from a verified finding.
 
 The generated test encodes the *expected* behavior (the finding's observable
-assertion). It fails on the defective build and passes once the defect is fixed.
-Only actions that succeeded during discovery are present in the trace, so the
-test is deterministic and independent of the original agent run.
+assertion) using the same numeric/path semantics as the Python verifier. It
+records a structured measurement file when SENTINEL_MEASUREMENT_PATH is set so
+comparison tooling can distinguish a real assertion violation from a missing
+target, loading failure, or ambiguous value.
 
 Navigation is origin-relative so the exact same test bytes can run against
-different builds by changing only the Playwright baseURL.
+different builds by changing only the Playwright baseURL. Output bytes are
+canonical UTF-8 with LF line endings; the export digest is computed from those
+exact bytes.
 """
 
+import hashlib
 import json
 from urllib.parse import urlsplit
 
@@ -104,21 +108,159 @@ def _step_line(step: dict) -> str | None:
     return None
 
 
+def _not_evaluable_block(reason_expr: str, kind: str, target: str, expected: str) -> list[str]:
+    return [
+        "  if (" + reason_expr + ") {",
+        "    const reason = " + reason_expr + ";",
+        "    recordMeasurement({",
+        "      assertion: SENTINEL_ASSERTION,",
+        '      outcome: "NOT_EVALUABLE",',
+        "      actual: null,",
+        f"      expected: {_js(expected)},",
+        f"      kind: {_js(kind)},",
+        f"      target: {_js(target)},",
+        "      reason,",
+        "    });",
+        "    throw new Error(`SENTINEL_NOT_EVALUABLE: ${reason}`);",
+        "  }",
+    ]
+
+
 def _assertion_lines(assertion: dict) -> list[str]:
     kind = str(assertion.get("kind", ""))
     target = str(assertion.get("target", ""))
-    expected = assertion.get("expected", "")
-    selector = _target_locator(target)
-    if kind == "TEXT_CONTAINS":
-        return [f"  await expect({selector}).toContainText({_js(str(expected))});"]
-    if kind == "NUMERIC_EQUALS":
-        return [f"  await expect({selector}).toHaveText({_js(str(expected))});"]
-    if kind == "ELEMENT_PRESENT":
-        return [f"  await expect({selector}).toBeVisible();"]
-    if kind == "ELEMENT_ABSENT":
-        return [f"  await expect({selector}).toHaveCount(0);"]
+    expected = str(assertion.get("expected", ""))
     if kind == "URL_PATH_EQUALS":
-        return [f"  await expect(page).toHaveURL({_js(str(expected))});"]
+        return [
+            "  const rawUrl = page.url();",
+            "  if (!rawUrl || rawUrl === \"about:blank\") {",
+            "    const reason = \"page has no URL\";",
+            "    recordMeasurement({",
+            "      assertion: SENTINEL_ASSERTION,",
+            '      outcome: "NOT_EVALUABLE",',
+            "      actual: null,",
+            f"      expected: {_js(expected)},",
+            f"      kind: {_js(kind)},",
+            f"      target: {_js(target)},",
+            "      reason,",
+            "    });",
+            "    throw new Error(`SENTINEL_NOT_EVALUABLE: ${reason}`);",
+            "  }",
+            "  const actual = new URL(rawUrl).pathname || \"/\";",
+            f"  const outcome = actual === {_js(expected)} ? \"MET\" : \"VIOLATED\";",
+            "  recordMeasurement({",
+            "    assertion: SENTINEL_ASSERTION,",
+            "    outcome,",
+            "    actual,",
+            f"    expected: {_js(expected)},",
+            f"    kind: {_js(kind)},",
+            f"    target: {_js(target)},",
+            "  });",
+            "  expect(outcome, `SENTINEL_ASSERTION_${outcome}: "
+            f"URL_PATH_EQUALS({_js(target)}) expected {_js(expected)} actual ${{actual}}`).toBe(\"MET\");",
+        ]
+    selector = _target_locator(target)
+    if kind in {"ELEMENT_PRESENT", "ELEMENT_ABSENT"}:
+        present = "targetCount > 0" if kind == "ELEMENT_PRESENT" else "targetCount === 0"
+        lines = [
+            "  const pageUrl = page.url();",
+            "  const ready = Boolean(pageUrl && pageUrl !== \"about:blank\" && (await page.locator(\"body\").count()) === 1);",
+            "  if (!ready) {",
+            "    const reason = \"page is not ready\";",
+            "    recordMeasurement({",
+            "      assertion: SENTINEL_ASSERTION,",
+            '      outcome: "NOT_EVALUABLE",',
+            "      actual: null,",
+            f"      expected: {_js(expected)},",
+            f"      kind: {_js(kind)},",
+            f"      target: {_js(target)},",
+            "      reason,",
+            "    });",
+            "    throw new Error(`SENTINEL_NOT_EVALUABLE: ${reason}`);",
+            "  }",
+            f"  const target = {selector};",
+            "  const targetCount = await target.count();",
+            f"  const outcome = {present} ? \"MET\" : \"VIOLATED\";",
+            "  recordMeasurement({",
+            "    assertion: SENTINEL_ASSERTION,",
+            "    outcome,",
+            "    actual: targetCount > 0 ? \"present\" : \"absent\",",
+            f"    expected: {_js(expected)},",
+            f"    kind: {_js(kind)},",
+            f"    target: {_js(target)},",
+            "  });",
+            "  expect(outcome, `SENTINEL_ASSERTION_${outcome}: "
+            f"{kind}({_js(target)}) expected {_js(expected)} actual ${{outcome}}`).toBe(\"MET\");",
+        ]
+        return lines
+
+    lines = [
+        f"  const target = {selector};",
+        "  const targetCount = await target.count();",
+        "  if (targetCount !== 1) {",
+        "    const reason = `expected exactly one target for " + _js(target) + "; found ${targetCount}`;",
+        "    recordMeasurement({",
+        "      assertion: SENTINEL_ASSERTION,",
+        '      outcome: "NOT_EVALUABLE",',
+        "      actual: null,",
+        f"      expected: {_js(expected)},",
+        f"      kind: {_js(kind)},",
+        f"      target: {_js(target)},",
+        "      reason,",
+        "    });",
+        "    throw new Error(`SENTINEL_NOT_EVALUABLE: ${reason}`);",
+        "  }",
+        "  const actual = (await target.evaluate((el) => ((el as HTMLElement).innerText || (el as HTMLInputElement).value || \"\").toString())).trim();",
+    ]
+    if kind == "TEXT_CONTAINS":
+        lines.extend(
+            [
+                f"  const outcome = actual.includes({_js(expected)}) ? \"MET\" : \"VIOLATED\";",
+                "  recordMeasurement({",
+                "    assertion: SENTINEL_ASSERTION,",
+                "    outcome,",
+                "    actual,",
+                f"    expected: {_js(expected)},",
+                f"    kind: {_js(kind)},",
+                f"    target: {_js(target)},",
+                "  });",
+                "  expect(outcome, `SENTINEL_ASSERTION_${outcome}: "
+                f"TEXT_CONTAINS({_js(target)}) expected {_js(expected)} actual ${{actual}}`).toBe(\"MET\");",
+            ]
+        )
+        return lines
+    if kind == "NUMERIC_EQUALS":
+        lines.extend(
+            [
+                f"  const expectedNumber = parseDecimal({_js(expected)});",
+                "  const actualNumber = parseDecimal(actual);",
+                "  if (expectedNumber === null || actualNumber === null) {",
+                "    const reason = `ambiguous numeric value: expected=${JSON.stringify(expectedNumber)} actual=${JSON.stringify(actualNumber)} raw=${JSON.stringify(actual)}`;",
+                "    recordMeasurement({",
+                "      assertion: SENTINEL_ASSERTION,",
+                '      outcome: "NOT_EVALUABLE",',
+                "      actual,",
+                f"      expected: {_js(expected)},",
+                f"      kind: {_js(kind)},",
+                f"      target: {_js(target)},",
+                "      reason,",
+                "    });",
+                "    throw new Error(`SENTINEL_NOT_EVALUABLE: ${reason}`);",
+                "  }",
+                "  const outcome = actualNumber === expectedNumber ? \"MET\" : \"VIOLATED\";",
+                "  recordMeasurement({",
+                "    assertion: SENTINEL_ASSERTION,",
+                "    outcome,",
+                "    actual,",
+                f"    expected: {_js(expected)},",
+                f"    kind: {_js(kind)},",
+                f"    target: {_js(target)},",
+                "  });",
+                "  expect(outcome, `SENTINEL_ASSERTION_${outcome}: "
+                f"NUMERIC_EQUALS({_js(target)}) expected {_js(expected)} actual ${{actual}}`).toBe(\"MET\");",
+            ]
+        )
+        return lines
     raise ValueError(f"unsupported assertion kind for regression export: {kind}")
 
 
@@ -148,8 +290,18 @@ def validate_export_inputs(finding: dict, trace: list) -> None:
         raise ValueError("assertion expected value is missing")
 
 
+def canonical_assertion(assertion: dict) -> dict:
+    return {
+        "kind": str(assertion.get("kind", "")),
+        "target": str(assertion.get("target", "")),
+        "expected": str(assertion.get("expected", "")),
+    }
+
+
 def render_regression_test(finding: dict, trace: list) -> str:
     validate_export_inputs(finding, trace)
+    assertion = canonical_assertion(finding["assertion"])
+    assertion_json = json.dumps(assertion, sort_keys=True, separators=(",", ":"))
     lines = [
         "// Generated by Fynryx Sentinel from a verified finding.",
         f"// Finding: {finding.get('id', '')}",
@@ -162,8 +314,32 @@ def render_regression_test(finding: dict, trace: list) -> str:
         "// This test asserts the expected behavior: it fails on the defective build",
         "// and passes once the defect is fixed. Navigation is origin-relative; set",
         "// Playwright baseURL to the build under test.",
+        f"// SENTINEL_ASSERTION: {assertion_json}",
+        "// Artifact bytes are UTF-8 with LF line endings; digest is SHA-256 of these exact bytes.",
         "",
         'import { test, expect } from "@playwright/test";',
+        'import { writeFileSync } from "node:fs";',
+        "",
+        f"const SENTINEL_ASSERTION = {assertion_json};",
+        "",
+        "function parseDecimal(value: string | null | undefined): string | null {",
+        "  if (value === null || value === undefined) return null;",
+        "  const text = String(value).trim().replace(/,/g, \"\").replace(/[^0-9.\\-]/g, \"\");",
+        "  if (!text || text === \"-\" || text === \".\" || text === \"-.\") return null;",
+        "  const match = /^(-?)(\\d*)(?:\\.(\\d*))?$/.exec(text);",
+        "  if (!match) return null;",
+        "  if (!match[2] && !match[3]) return null;",
+        "  const whole = (match[2] || \"0\").replace(/^0+(?=\\d)/, \"\");",
+        "  const frac = (match[3] || \"\").replace(/0+$/, \"\");",
+        "  if (whole === \"0\" && frac === \"\") return \"0\";",
+        "  return match[1] + whole + (frac ? \".\" + frac : \"\");",
+        "}",
+        "",
+        "function recordMeasurement(measurement: Record<string, unknown>) {",
+        "  const path = process.env.SENTINEL_MEASUREMENT_PATH;",
+        "  if (path) writeFileSync(path, JSON.stringify(measurement));",
+        "  return measurement;",
+        "}",
         "",
         f"test({_js(finding.get('title', 'Sentinel verified defect'))}, async ({{ page }}) => {{",
     ]
@@ -174,3 +350,11 @@ def render_regression_test(finding: dict, trace: list) -> str:
     lines.extend(_assertion_lines(finding["assertion"]))
     lines.extend(["})", ""])
     return "\n".join(lines)
+
+
+def artifact_bytes(code: str) -> bytes:
+    return code.replace("\r\n", "\n").encode("utf-8")
+
+
+def artifact_digest(code: str) -> str:
+    return hashlib.sha256(artifact_bytes(code)).hexdigest()

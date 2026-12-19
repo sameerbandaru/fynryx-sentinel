@@ -73,6 +73,7 @@ desktop.ini
 
 # --- Private competition planning (contains references to private history) ---
 docs/fynryx_sentinel_plan.md
+docs/fynryx_sentinel_opencode_tasks.md
 
 # --- Claude Code local files ---
 .claude/settings.local.json

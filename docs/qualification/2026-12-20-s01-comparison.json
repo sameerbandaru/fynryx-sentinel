@@ -1,0 +1,186 @@
+{
+  "forward": {
+    "test_file": "docs/demo/example-regression-v2.spec.ts",
+    "test_sha256": "4d76caad5a232b0f057fe6d8989c84f08da2a2859043bc5f32ea9395bdc08669",
+    "source_file_sha256": "4d76caad5a232b0f057fe6d8989c84f08da2a2859043bc5f32ea9395bdc08669",
+    "line_endings_normalized": false,
+    "file_unchanged": true,
+    "assertion": {
+      "kind": "NUMERIC_EQUALS",
+      "target": "#total",
+      "expected": "360.00"
+    },
+    "candidate_url": "http://localhost:3011",
+    "reference_url": "http://localhost:3012",
+    "attempts": 2,
+    "decision": "REGRESSION",
+    "candidate_runs": [
+      {
+        "status": "assertion_failed",
+        "raw_status": "failed",
+        "returncode": 1,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "VIOLATED",
+          "actual": "120.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": "Error: SENTINEL_ASSERTION_VIOLATED: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual 120.00\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"MET\"\u001b[39m\nReceived: \u001b[31m\"VIOLATED\"\u001b[39m\n\n  79 |     target: \"#total\",\n  80 |   });\n> 81 |   expect(outcome, `SENTINEL_ASSERTION_${outcome}: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual ${actual}`).toBe(\"MET\");\n     |                                                                                                                 ^\n  82 | })\n  83 |\n    at C:\\sk\\fynryx-sentinel\\apps\\web\\.sentinel-compare-1c45fc7bf508\\example-regression-v2.spec.ts:81:113"
+      },
+      {
+        "status": "assertion_failed",
+        "raw_status": "failed",
+        "returncode": 1,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "VIOLATED",
+          "actual": "120.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": "Error: SENTINEL_ASSERTION_VIOLATED: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual 120.00\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"MET\"\u001b[39m\nReceived: \u001b[31m\"VIOLATED\"\u001b[39m\n\n  79 |     target: \"#total\",\n  80 |   });\n> 81 |   expect(outcome, `SENTINEL_ASSERTION_${outcome}: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual ${actual}`).toBe(\"MET\");\n     |                                                                                                                 ^\n  82 | })\n  83 |\n    at C:\\sk\\fynryx-sentinel\\apps\\web\\.sentinel-compare-1c45fc7bf508\\example-regression-v2.spec.ts:81:113"
+      }
+    ],
+    "reference_runs": [
+      {
+        "status": "passed",
+        "raw_status": "passed",
+        "returncode": 0,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "MET",
+          "actual": "360.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": null
+      },
+      {
+        "status": "passed",
+        "raw_status": "passed",
+        "returncode": 0,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "MET",
+          "actual": "360.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": null
+      }
+    ]
+  },
+  "reverse": {
+    "test_file": "docs/demo/example-regression-v2.spec.ts",
+    "test_sha256": "4d76caad5a232b0f057fe6d8989c84f08da2a2859043bc5f32ea9395bdc08669",
+    "source_file_sha256": "4d76caad5a232b0f057fe6d8989c84f08da2a2859043bc5f32ea9395bdc08669",
+    "line_endings_normalized": false,
+    "file_unchanged": true,
+    "assertion": {
+      "kind": "NUMERIC_EQUALS",
+      "target": "#total",
+      "expected": "360.00"
+    },
+    "candidate_url": "http://localhost:3012",
+    "reference_url": "http://localhost:3011",
+    "attempts": 2,
+    "decision": "FIX_VERIFIED",
+    "candidate_runs": [
+      {
+        "status": "passed",
+        "raw_status": "passed",
+        "returncode": 0,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "MET",
+          "actual": "360.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": null
+      },
+      {
+        "status": "passed",
+        "raw_status": "passed",
+        "returncode": 0,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "MET",
+          "actual": "360.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": null
+      }
+    ],
+    "reference_runs": [
+      {
+        "status": "assertion_failed",
+        "raw_status": "failed",
+        "returncode": 1,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "VIOLATED",
+          "actual": "120.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": "Error: SENTINEL_ASSERTION_VIOLATED: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual 120.00\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"MET\"\u001b[39m\nReceived: \u001b[31m\"VIOLATED\"\u001b[39m\n\n  79 |     target: \"#total\",\n  80 |   });\n> 81 |   expect(outcome, `SENTINEL_ASSERTION_${outcome}: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual ${actual}`).toBe(\"MET\");\n     |                                                                                                                 ^\n  82 | })\n  83 |\n    at C:\\sk\\fynryx-sentinel\\apps\\web\\.sentinel-compare-11143009ac9a\\example-regression-v2.spec.ts:81:113"
+      },
+      {
+        "status": "assertion_failed",
+        "raw_status": "failed",
+        "returncode": 1,
+        "measurement": {
+          "assertion": {
+            "expected": "360.00",
+            "kind": "NUMERIC_EQUALS",
+            "target": "#total"
+          },
+          "outcome": "VIOLATED",
+          "actual": "120.00",
+          "expected": "360.00",
+          "kind": "NUMERIC_EQUALS",
+          "target": "#total"
+        },
+        "error": "Error: SENTINEL_ASSERTION_VIOLATED: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual 120.00\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"MET\"\u001b[39m\nReceived: \u001b[31m\"VIOLATED\"\u001b[39m\n\n  79 |     target: \"#total\",\n  80 |   });\n> 81 |   expect(outcome, `SENTINEL_ASSERTION_${outcome}: NUMERIC_EQUALS(\"#total\") expected \"360.00\" actual ${actual}`).toBe(\"MET\");\n     |                                                                                                                 ^\n  82 | })\n  83 |\n    at C:\\sk\\fynryx-sentinel\\apps\\web\\.sentinel-compare-11143009ac9a\\example-regression-v2.spec.ts:81:113"
+      }
+    ]
+  }
+}

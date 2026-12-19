@@ -3,8 +3,8 @@ import json
 from artifacts.storage import MinioArtifactStore
 from db.session import SessionLocal
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import PlainTextResponse
-from services.regression import render_regression_test
+from fastapi.responses import Response
+from services.regression import artifact_bytes, artifact_digest, render_regression_test
 from sqlalchemy import text
 
 router = APIRouter()
@@ -112,7 +112,7 @@ def get_finding(finding_id: str):
     return body
 
 
-@router.get("/findings/{finding_id}/regression", response_class=PlainTextResponse)
+@router.get("/findings/{finding_id}/regression")
 def finding_regression(finding_id: str):
     with SessionLocal() as db:
         row = db.execute(
@@ -157,10 +157,11 @@ def finding_regression(finding_id: str):
         code = render_regression_test(finding, trace)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return PlainTextResponse(
-        code,
+    return Response(
+        content=artifact_bytes(code),
         media_type="text/typescript; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="sentinel-{finding_id}.spec.ts"'
+            "Content-Disposition": f'attachment; filename="sentinel-{finding_id}.spec.ts"',
+            "X-Sentinel-Artifact-Sha256": artifact_digest(code),
         },
     )
