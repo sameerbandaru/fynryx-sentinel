@@ -127,16 +127,21 @@ export default function FindingDetailPage() {
   const reproductionSteps =
     artifacts.find((artifact) => artifact.item.role === "trace")?.steps ?? [];
   const confirmed = finding.verification_status === "CONFIRMED";
+  const expectationRejected = finding.expectation_status === "REJECTED";
   const bannerTone = finding.release_eligible
     ? "verified"
-    : confirmed
+    : expectationRejected || confirmed
       ? "suspected"
       : "muted";
-  const bannerLabel = finding.release_eligible
-    ? "Fully confirmed"
-    : confirmed
-      ? "Confirmed — evidence incomplete"
-      : "Suspected — not independently verified";
+  const bannerLabel = expectationRejected
+    ? "Expectation rejected — cannot authorize a blocker"
+    : finding.release_eligible
+      ? "Fully confirmed"
+      : confirmed
+        ? finding.evidence_completeness !== "COMPLETE"
+          ? "Confirmed — evidence incomplete"
+          : "Confirmed — expectation unreviewed"
+        : "Suspected — not independently verified";
 
   return (
     <article>
@@ -192,28 +197,70 @@ export default function FindingDetailPage() {
         </>
       ) : null}
 
+      <h2>Expectation provenance</h2>
+      <dl className="mono">
+        <dt>Status</dt>
+        <dd>{finding.expectation_status ?? "UNREVIEWED"}</dd>
+        {finding.expectation_source ? (
+          <>
+            <dt>Source</dt>
+            <dd>{JSON.stringify(finding.expectation_source)}</dd>
+          </>
+        ) : null}
+        {finding.verification_reason ? (
+          <>
+            <dt>Reason</dt>
+            <dd>{finding.verification_reason}</dd>
+          </>
+        ) : null}
+      </dl>
+
       <h2>Verification attempts</h2>
       {finding.verification_attempts.length === 0 ? (
         <p>No verification attempts recorded.</p>
       ) : (
         <ul>
-          {finding.verification_attempts.map((attempt) => (
-            <li key={attempt.attempt_no}>
-              Attempt {attempt.attempt_no}:{" "}
-              <span
-                className="mono"
-                data-tone={
-                  attempt.outcome === "REPRODUCED"
-                    ? "verified"
-                    : attempt.outcome === "EXECUTION_FAILED"
-                      ? "defect"
-                      : "suspected"
-                }
-              >
-                {attempt.outcome}
-              </span>
-            </li>
-          ))}
+          {finding.verification_attempts.map((attempt) => {
+            const details = attempt.assertion_results as {
+              assertion?: {
+                outcome?: string;
+                expected?: string;
+                actual?: string | null;
+                reason?: string | null;
+              } | null;
+              error?: string | null;
+              reset?: string | null;
+            };
+            const measured = details?.assertion;
+            return (
+              <li key={attempt.attempt_no}>
+                Attempt {attempt.attempt_no}:{" "}
+                <span
+                  className="mono"
+                  data-tone={
+                    attempt.outcome === "REPRODUCED"
+                      ? "verified"
+                      : attempt.outcome === "EXECUTION_FAILED"
+                        ? "defect"
+                        : "suspected"
+                  }
+                >
+                  {attempt.outcome}
+                </span>
+                {measured ? (
+                  <span className="mono">
+                    {" "}
+                    — measured {measured.actual ?? "n/a"}; expected{" "}
+                    {measured.expected ?? "n/a"}
+                    {measured.reason ? ` (${measured.reason})` : ""}
+                  </span>
+                ) : null}
+                {details?.error ? (
+                  <span className="mono"> — {details.error}</span>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 

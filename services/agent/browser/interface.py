@@ -26,6 +26,7 @@ class ActionResult:
     action: dict[str, Any]
     state_hash: str
     error: str | None = None
+    resolved_locator: dict[str, Any] | None = None
 
 
 class BrowserContext(Protocol):

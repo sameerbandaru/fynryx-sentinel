@@ -23,6 +23,7 @@ TOOL_NAMES = {
     "type",
     "select_option",
     "press_key",
+    "back",
 }
 
 TOOL_ALLOWLIST = {
@@ -35,6 +36,7 @@ TOOL_ALLOWLIST = {
         "assert",
         "screenshot",
         "finish",
+        "back",
     },
     ExecutionMode.SAFE_TEST: {
         "navigate",
@@ -49,6 +51,7 @@ TOOL_ALLOWLIST = {
         "type",
         "select_option",
         "press_key",
+        "back",
     },
     ExecutionMode.SANDBOX: set(TOOL_NAMES),
 }

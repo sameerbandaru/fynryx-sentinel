@@ -1,17 +1,30 @@
-"""Release gate: fail CI when a Sentinel report contains fully verified defects.
+"""Release gate for Sentinel reports.
 
-Usage:
-    python scripts/gate_report.py report.json
-    python scripts/gate_report.py https://sentinel.example/api/runs/<id>/report
+Exit codes:
+  0  all required checks ran and no validated blocker was found
+  1  a validated, release-eligible defect blocks the release
+  2  no trustworthy decision (invalid input, incomplete run/coverage, mismatch,
+     or inconsistent evidence)
 
-Exit code 0 when no finding is release-eligible, 1 when verified defects exist,
-2 for invalid input.
+Invalid input or incomplete required checks take precedence over blockers and
+still list known issues.
 """
 
+import argparse
 import json
 import sys
 import urllib.request
 from pathlib import Path
+
+REQUIRED_ROLES = {"EXPLORER", "FUNCTIONAL"}
+REQUIRED_FINDING_FIELDS = {
+    "id",
+    "title",
+    "verification_status",
+    "evidence_completeness",
+    "release_eligible",
+    "expectation_status",
+}
 
 
 def load_report(source: str) -> dict:
@@ -21,36 +34,125 @@ def load_report(source: str) -> dict:
     return json.loads(Path(source).read_text(encoding="utf-8"))
 
 
-def verified_findings(report: dict) -> list[dict]:
-    return [
-        finding
-        for finding in (report.get("findings") or [])
-        if finding.get("release_eligible")
-    ]
+def _validated_blockers(report: dict) -> list[dict]:
+    blockers = []
+    for finding in report.get("findings") or []:
+        if not isinstance(finding, dict):
+            continue
+        if (
+            finding.get("release_eligible") is True
+            and finding.get("verification_status") == "CONFIRMED"
+            and finding.get("evidence_completeness") == "COMPLETE"
+            and finding.get("expectation_status") == "VALIDATED"
+        ):
+            blockers.append(finding)
+    return blockers
+
+
+def _validate(report: dict, expect_target: str | None, expect_build: str | None) -> list[str]:
+    problems = []
+    if not isinstance(report, dict):
+        return ["report must be a JSON object"]
+    for key in ("run_id", "state", "findings", "executions", "target_url"):
+        if key not in report:
+            problems.append(f"missing required report field: {key}")
+    if not isinstance(report.get("findings"), list):
+        problems.append("findings must be a list")
+        findings = []
+    else:
+        findings = report["findings"]
+    if not isinstance(report.get("executions"), list):
+        problems.append("executions must be a list")
+        executions = []
+    else:
+        executions = report["executions"]
+    if report.get("state") != "COMPLETED":
+        problems.append(f"run is not COMPLETED (state={report.get('state')!r})")
+    if report.get("partial"):
+        problems.append("run is marked partial")
+    if report.get("termination_reason"):
+        problems.append(
+            f"run has termination reason {report.get('termination_reason')!r}"
+        )
+    if not str(report.get("target_url") or "").strip():
+        problems.append("report has no target_url / build identity")
+    if expect_target and report.get("target_url") != expect_target:
+        problems.append(
+            f"target mismatch: report={report.get('target_url')!r} expected={expect_target!r}"
+        )
+    if expect_build:
+        actual_build = report.get("build") or report.get("build_id") or ""
+        if actual_build != expect_build:
+            problems.append(
+                f"build mismatch: report={actual_build!r} expected={expect_build!r}"
+            )
+    roles = {item.get("role") for item in executions if isinstance(item, dict)}
+    missing_roles = sorted(REQUIRED_ROLES - roles)
+    if missing_roles:
+        problems.append(f"required coverage missing: {', '.join(missing_roles)}")
+    for execution in executions:
+        if not isinstance(execution, dict):
+            problems.append("execution entry is not an object")
+            continue
+        if execution.get("state") != "COMPLETED":
+            problems.append(
+                f"required execution {execution.get('role')!r} not COMPLETED "
+                f"(state={execution.get('state')!r})"
+            )
+    for index, finding in enumerate(findings):
+        if not isinstance(finding, dict):
+            problems.append(f"finding {index} is not an object")
+            continue
+        missing = sorted(REQUIRED_FINDING_FIELDS - set(finding))
+        if missing:
+            problems.append(
+                f"finding {index} missing fields: {', '.join(missing)}"
+            )
+        if (
+            finding.get("release_eligible") is True
+            and finding.get("expectation_status") != "VALIDATED"
+        ):
+            problems.append(
+                f"finding {finding.get('id', index)} claims release eligibility "
+                "without a validated expectation"
+            )
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("usage: gate_report.py <report.json | report-url>", file=sys.stderr)
+    parser = argparse.ArgumentParser(description="Sentinel CI release gate")
+    parser.add_argument("report", help="report JSON file or URL")
+    parser.add_argument("--expect-target", default=None)
+    parser.add_argument("--expect-build", default=None)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
         return 2
     try:
-        report = load_report(args[0])
+        report = load_report(args.report)
     except Exception as exc:
         print(f"failed to load report: {exc}", file=sys.stderr)
         return 2
-    verified = verified_findings(report)
+    if not isinstance(report, dict):
+        print("invalid report: expected a JSON object", file=sys.stderr)
+        return 2
+    problems = _validate(report, args.expect_target, args.expect_build)
+    blockers = _validated_blockers(report)
     findings = report.get("findings") or []
     print(
         f"Sentinel gate: run={report.get('run_id', '')} state={report.get('state', '')} "
-        f"findings={len(findings)} verified={len(verified)}"
+        f"findings={len(findings)} verified={len(blockers)}"
     )
-    for finding in verified:
+    for finding in blockers:
         print(
             f"  BLOCK [{finding.get('severity', 'medium')}] {finding.get('title', '')} "
             f"(finding={finding.get('id', '')})"
         )
-    return 1 if verified else 0
+    for problem in problems:
+        print(f"  NO-TRUSTWORTHY-DECISION: {problem}")
+    if problems:
+        return 2
+    return 1 if blockers else 0
 
 
 if __name__ == "__main__":

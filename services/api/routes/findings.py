@@ -11,7 +11,8 @@ router = APIRouter()
 
 _COLUMNS = """id, run_id, category, title, severity, confidence,
               verification_status, evidence_completeness, release_eligible,
-              expected, actual, routes, elements, failure_signature, assertion"""
+              expected, actual, routes, elements, failure_signature, assertion,
+              expectation_status, expectation_source, verification_reason"""
 
 
 def serialize(row):
@@ -31,6 +32,9 @@ def serialize(row):
         "elements": row.elements,
         "failure_signature": row.failure_signature,
         "assertion": row.assertion,
+        "expectation_status": row.expectation_status,
+        "expectation_source": row.expectation_source,
+        "verification_reason": row.verification_reason,
     }
 
 
@@ -122,25 +126,37 @@ def finding_regression(finding_id: str):
             raise HTTPException(status_code=404, detail="finding not found")
         artifact = db.execute(
             text(
-                """select a.storage_key
+                """select a.storage_key, a.redaction_status, a.sha256
                    from finding_evidence e
                    join artifacts a on a.id = e.artifact_id
                    where e.finding_id = cast(:id as uuid) and e.role = 'trace'"""
             ),
             {"id": finding_id},
         ).first()
-    trace = []
-    if artifact is not None:
-        try:
-            data = MinioArtifactStore().get(artifact.storage_key)
-            parsed = json.loads(data.decode())
-            if isinstance(parsed, list):
-                trace = parsed
-        except Exception:
-            trace = []
+    if artifact is None:
+        raise HTTPException(status_code=422, detail="trace artifact not found")
+    if artifact.redaction_status == "WITHHELD":
+        raise HTTPException(status_code=409, detail="trace artifact is withheld")
+    try:
+        data = MinioArtifactStore().get(artifact.storage_key)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="trace artifact unavailable") from exc
+    try:
+        import hashlib
+
+        if hashlib.sha256(data).hexdigest() != artifact.sha256:
+            raise HTTPException(status_code=422, detail="trace artifact hash mismatch")
+        trace = json.loads(data.decode())
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="trace artifact corrupt") from exc
     finding = serialize(row)
     finding["assertion"] = row.assertion
-    code = render_regression_test(finding, trace)
+    try:
+        code = render_regression_test(finding, trace)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return PlainTextResponse(
         code,
         media_type="text/typescript; charset=utf-8",

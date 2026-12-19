@@ -82,6 +82,16 @@ def test_deterministic_vertical_slice(api_client, db, demo_server):
         json={
             "target_url": demo_server + "/checkout",
             "objective": "verify checkout total recomputes with seats",
+            "approved_rules": [
+                {
+                    "id": "checkout-total-3-seats",
+                    "kind": "TEXT_CONTAINS",
+                    "target": "#total",
+                    "expected": "360.00",
+                    "source": "tests/e2e/test_vertical_slice.py",
+                    "version": "1",
+                }
+            ],
         },
     )
     assert response.status_code == 201, response.text

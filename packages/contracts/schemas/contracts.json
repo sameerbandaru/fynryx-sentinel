@@ -27,7 +27,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["TEXT_CONTAINS", "ELEMENT_PRESENT", "ELEMENT_ABSENT", "HTTP_STATUS", "CONSOLE_ERROR", "RESPONSE_BODY_CONTAINS"]
+          "enum": ["TEXT_CONTAINS", "NUMERIC_EQUALS", "ELEMENT_PRESENT", "ELEMENT_ABSENT", "URL_PATH_EQUALS", "HTTP_STATUS", "CONSOLE_ERROR", "RESPONSE_BODY_CONTAINS"]
         },
         "target": {"type": "string", "minLength": 1},
         "expected": {"type": "string", "minLength": 1},

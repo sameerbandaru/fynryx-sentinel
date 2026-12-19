@@ -137,12 +137,13 @@ class PlaywrightContext:
         if self._actions > self._limits.get("max_actions", 100):
             raise ExecutionLimit("max browser actions exceeded")
         try:
-            self._dispatch(action)
+            resolved_locator = self._dispatch(action)
             self._settle_after(action)
             return ActionResult(
                 ok=True,
                 action=action.model_dump(),
                 state_hash=self.observe().state_hash(),
+                resolved_locator=resolved_locator,
             )
         except ForbiddenURL as exc:
             return ActionResult(
@@ -161,7 +162,7 @@ class PlaywrightContext:
 
     def _settle_after(self, action) -> None:
         params = action.params or {}
-        if action.tool == "click" or action.tool == "press_key" or (
+        if action.tool in {"click", "press_key", "back"} or (
             action.tool == "type" and params.get("submit")
         ):
             try:
@@ -173,13 +174,17 @@ class PlaywrightContext:
             except Exception:
                 pass
 
-    def reset_state(self, seed: int) -> None:
+    def reset_state(self, seed: int) -> bool:
         if self._reset_url and self._verifier_token:
-            self._page.request.post(
+            response = self._page.request.post(
                 self._reset_url,
                 headers={"x-verifier-token": self._verifier_token},
                 data={"seed": seed},
             )
+            ok = getattr(response, "ok", True)
+            if not ok:
+                status = getattr(response, "status", "unknown")
+                raise RuntimeError(f"state reset failed: HTTP {status}")
         self._page.context.clear_cookies()
         try:
             self._page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
@@ -187,6 +192,7 @@ class PlaywrightContext:
             pass
         if self._page.url and self._page.url != "about:blank":
             self._page.reload(wait_until="domcontentloaded")
+        return True
 
     def close(self) -> None:
         try:
@@ -211,45 +217,54 @@ class PlaywrightContext:
                 url = urljoin(self._page.url or "http://localhost/", url)
             validate_url(url, self._policy)
             self._page.goto(url, wait_until="domcontentloaded", timeout=ACTION_TIMEOUT_MS)
-        elif tool == "snapshot":
+            return None
+        if tool == "snapshot":
             self._page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
-        elif tool in {"click", "type", "select_option", "press_key", "extract"}:
-            self._act_on_ref(action)
-        elif tool == "scroll":
+            return None
+        if tool == "back":
+            self._page.go_back(wait_until="domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+            return None
+        if tool in {"click", "type", "select_option", "press_key", "extract"}:
+            return self._act_on_ref(action)
+        if tool == "scroll":
             direction = params.get("direction", "down")
             amount = int(params.get("amount", 300))
             delta = amount if direction == "down" else -amount
             self._page.mouse.wheel(0, delta)
-        elif tool == "wait_for":
+            return None
+        if tool == "wait_for":
             timeout = int(params.get("timeout_ms", ACTION_TIMEOUT_MS))
             self._page.wait_for_timeout(min(timeout, ACTION_TIMEOUT_MS))
-        elif tool == "assert":
+            return None
+        if tool == "assert":
             # Assertions are evaluated by the verifier; the engine only records state.
             self.observe()
-        elif tool == "screenshot":
+            return None
+        if tool == "screenshot":
             self.screenshot(params.get("mask_refs"))
-        elif tool == "finish":
-            return
-        else:
-            raise ValueError(f"unknown tool {tool}")
+            return None
+        if tool == "finish":
+            return None
+        raise ValueError(f"unknown tool {tool}")
 
-    def _resolve_ref(self, ref):
+    def _resolve_ref(self, ref, tool="click"):
         # Refs produced by the agent are names from the latest snapshot.
-        for strategy in (
-            {"strategy": "test_id", "test_id": ref},
-            {"strategy": "role_name", "role": "button", "name": ref},
-            {"strategy": "role_name", "role": "textbox", "name": ref},
-            {"strategy": "role_name", "role": "link", "name": ref},
-            {"strategy": "role_name", "role": "combobox", "name": ref},
-            {"strategy": "css_fingerprint", "css": f"#{ref}", "fingerprint": ""},
-        ):
+        preferred = {
+            "select_option": ["combobox", "button", "link", "textbox"],
+            "type": ["textbox", "combobox", "button", "link"],
+        }.get(tool, ["button", "textbox", "link", "combobox"])
+        strategies = [{"strategy": "test_id", "test_id": ref}]
+        for role in preferred:
+            strategies.append({"strategy": "role_name", "role": role, "name": ref})
+        strategies.append({"strategy": "css_fingerprint", "css": f"#{ref}", "fingerprint": ""})
+        for strategy in strategies:
             try:
                 if strategy["strategy"] == "css_fingerprint":
                     found = self._page.locator(strategy["css"])
                     if found.count() == 1:
-                        return found
+                        return found, strategy
                     continue
-                return resolve_locator(self._page, strategy)
+                return resolve_locator(self._page, strategy), strategy
             except (LocatorError, KeyError):
                 continue
         raise LocatorError(f"ref {ref!r} could not be resolved uniquely")
@@ -257,7 +272,7 @@ class PlaywrightContext:
     def _act_on_ref(self, action):
         params = action.params or {}
         ref = params.get("ref", "")
-        locator = self._resolve_ref(ref)
+        locator, resolved = self._resolve_ref(ref, action.tool)
         if action.tool == "click":
             locator.click(timeout=ACTION_TIMEOUT_MS)
         elif action.tool == "type":
@@ -268,9 +283,11 @@ class PlaywrightContext:
             locator.select_option(value=str(params.get("value", "")), timeout=ACTION_TIMEOUT_MS)
         elif action.tool == "press_key":
             self._page.keyboard.press(str(params.get("key", "Enter")))
+            return None
         elif action.tool == "extract":
             attribute = params.get("attribute")
             if attribute:
                 locator.get_attribute(attribute)
             else:
                 locator.inner_text(timeout=ACTION_TIMEOUT_MS)
+        return resolved

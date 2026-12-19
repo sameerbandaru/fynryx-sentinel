@@ -12,6 +12,7 @@ def test_tool_schema_covers_every_approved_tool():
     assert names == {
         "navigate", "snapshot", "extract", "scroll", "wait_for", "assert",
         "screenshot", "finish", "click", "type", "select_option", "press_key",
+        "back",
     }
 
 

@@ -100,7 +100,18 @@ def _policy():
     return RunPolicySnapshot(
         authorized_domains=["demo-booking"],
         mode="SAFE_TEST",
-        budget={},
+        budget={
+            "approved_rules": [
+                {
+                    "id": "total-360",
+                    "kind": "TEXT_CONTAINS",
+                    "target": "#total",
+                    "expected": "360.00",
+                    "source": "tests/reliability/test_verification_isolation.py",
+                    "version": "1",
+                }
+            ]
+        },
         redaction_policy_version="v1",
         policy_epoch=1,
     )

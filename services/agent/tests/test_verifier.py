@@ -1,5 +1,9 @@
+from types import SimpleNamespace
+
 import pytest
 from agent_helpers import assertion, trace_to
+from fynryx_contracts import ObservableAssertion
+from verifier.assertions import evaluate
 from verifier.matrix import classify
 from verifier.replay import replay
 
@@ -42,3 +46,23 @@ def test_precondition_failure_is_execution_failed(page):
         replay(trace_to(page, "/missing"), assertion("#total", "120.00"), page)
         == "EXECUTION_FAILED"
     )
+
+
+def test_url_path_assertion_compares_exact_path():
+    page = SimpleNamespace(url="http://demo-booking/login", current="/login")
+    assertion = ObservableAssertion(
+        kind="URL_PATH_EQUALS", target="path", expected="/"
+    )
+    result = evaluate(assertion, page)
+    assert result.outcome == "VIOLATED"
+    assert result.actual == "/login"
+    page.url = "http://demo-booking/"
+    assert evaluate(assertion, page).outcome == "MET"
+
+
+def test_url_path_assertion_is_not_evaluable_on_blank_page():
+    page = SimpleNamespace(url="about:blank", current="/login")
+    assertion = ObservableAssertion(kind="URL_PATH_EQUALS", target="path", expected="/")
+    result = evaluate(assertion, page)
+    assert result.outcome == "NOT_EVALUABLE"
+    assert result.reason == "page has no URL"

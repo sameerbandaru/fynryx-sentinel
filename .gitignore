@@ -71,5 +71,8 @@ benchmarks/results/
 Thumbs.db
 desktop.ini
 
+# --- Private competition planning (contains references to private history) ---
+docs/fynryx_sentinel_plan.md
+
 # --- Claude Code local files ---
 .claude/settings.local.json

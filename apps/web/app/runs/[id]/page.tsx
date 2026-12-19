@@ -33,15 +33,22 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number];
 
 function findingLabel(finding: FindingSummary): string {
+  if (finding.expectation_status === "REJECTED") {
+    return "Expectation rejected";
+  }
   if (finding.verification_status === "CONFIRMED") {
-    return finding.release_eligible ? "Fully confirmed" : "Confirmed — evidence incomplete";
+    if (finding.release_eligible) return "Fully confirmed";
+    if (finding.evidence_completeness !== "COMPLETE") {
+      return "Confirmed — evidence incomplete";
+    }
+    return "Confirmed — expectation unreviewed";
   }
   return finding.verification_status;
 }
 
 function findingTone(finding: FindingSummary): string {
-  if (finding.verification_status === "CONFIRMED") {
-    return finding.release_eligible ? "verified" : "suspected";
+  if (finding.verification_status === "CONFIRMED" && finding.release_eligible) {
+    return "verified";
   }
   return "suspected";
 }

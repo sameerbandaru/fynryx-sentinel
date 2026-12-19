@@ -19,7 +19,7 @@ export interface ElementLocator {
  */
 export interface ObservableAssertion {
   kind:
-    "TEXT_CONTAINS" | "ELEMENT_PRESENT" | "ELEMENT_ABSENT" | "HTTP_STATUS" | "CONSOLE_ERROR" | "RESPONSE_BODY_CONTAINS";
+    "TEXT_CONTAINS" | "NUMERIC_EQUALS" | "ELEMENT_PRESENT" | "ELEMENT_ABSENT" | "URL_PATH_EQUALS" | "HTTP_STATUS" | "CONSOLE_ERROR" | "RESPONSE_BODY_CONTAINS";
   target: string;
   expected: string;
   actual?: string | null;

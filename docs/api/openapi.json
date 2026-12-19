@@ -34,6 +34,21 @@
       },
       "RunIn": {
         "properties": {
+          "approved_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Rules"
+          },
           "budget": {
             "anyOf": [
               {

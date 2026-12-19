@@ -6,7 +6,15 @@ from fynryx_contracts import ActionStep
 from browser.locators import LocatorError, resolve_locator
 
 
-def record_step(action, before_state):
+def _default_role(tool: str) -> str:
+    if tool == "select_option":
+        return "combobox"
+    if tool == "type":
+        return "textbox"
+    return "button"
+
+
+def record_step(action, before_state, resolved_locator=None):
     preconditions = {
         "url_pattern": before_state.get("url", ""),
         "element_present": before_state.get("element_present"),
@@ -14,9 +22,9 @@ def record_step(action, before_state):
     state_ref = hashlib.sha256(
         json.dumps(before_state, sort_keys=True, default=str).encode()
     ).hexdigest()
-    locator = action.params.get("locator") or {
+    locator = resolved_locator or action.params.get("locator") or {
         "strategy": "role_name",
-        "role": action.params.get("role", "button"),
+        "role": action.params.get("role", _default_role(action.tool)),
         "name": action.params.get("name", action.params.get("ref", "")),
     }
     return ActionStep(

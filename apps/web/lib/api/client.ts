@@ -134,6 +134,9 @@ export type FindingSummary = {
   elements: string[];
   failure_signature: string;
   assertion?: ObservableAssertion | null;
+  expectation_status?: string;
+  expectation_source?: Record<string, unknown> | null;
+  verification_reason?: string | null;
 };
 
 export type FindingDetail = FindingSummary & {

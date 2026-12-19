@@ -1,26 +1,37 @@
-# Fynryx Sentinel
+# Fynryx Sentinel — Autonomous Release Intelligence
 
-**AI agents find bugs. Sentinel proves them.**
+**Can this change ship?**
+
+For release engineers who distrust AI bug reports, Sentinel replays findings twice and exports
+a Playwright test to check the fix.
 
 Sentinel is an autonomous application-testing system with an independent, deterministic
-verification layer. Browser agents explore an authorized web app, discover candidate defects,
-and emit observable assertions. A separate verifier then replays each candidate trace **twice in
-fresh browser contexts** and decides the outcome without asking an LLM for an opinion. Verified
-findings become proof-carrying reports, SARIF results, and runnable Playwright regression tests.
+verification layer. Browser agents explore an authorized web app and propose candidate defects.
+A separate verifier then:
 
-> **The core idea:** LLM agents are creative but unreliable; deterministic replay is strict but
-> blind. Sentinel pairs them so an autonomous run produces evidence a release team can trust.
+1. checks the expectation against an **approved rule** (a model-invented expectation cannot
+   block a release),
+2. replays the recorded trace **twice in fresh browser contexts**,
+3. distinguishes a real violation from an unevaluable/missing/unsupported assertion,
+4. persists the measured value, expected value, expectation source, and failure reason,
+5. exports one unchanged Playwright test that can run against both the candidate and reference
+   builds.
+
+> **AI discovers the defect. Sentinel proves the regression, verifies the fix, and leaves
+> behind a permanent test.**
 
 ## What makes Sentinel different
 
 | Regular AI browser agent | Fynryx Sentinel |
 |---|---|
 | Model says "this looks broken" | Model proposes a candidate + observable assertion |
-| Single run, hard to trust | Two independent fresh-context replays, 9-outcome classification matrix |
-| Screenshot or chat transcript | Signed/access-controlled evidence artifacts with SHA-256 hashes |
+| Any model expectation can become a "bug" | Only a reviewed rule / approved expectation source can authorize a release blocker |
+| Single run, hard to trust | Two independent fresh-context replays with measured values persisted |
+| Missing selector / unsupported check looks like a bug | Explicit `NOT_EVALUABLE` / `EXECUTION_FAILED` → `INCONCLUSIVE` |
+| Screenshot or chat transcript | Private evidence artifacts with SHA-256 hashes and readability checks |
 | "Here's a bug report" | Expected vs actual, reproduction steps, both attempts, evidence completeness, release eligibility |
-| Dead-end finding | One-click **Playwright regression test** generated from the verified trace |
-| Demo-only output | JSON / Markdown / **SARIF 2.1.0** exports + CI release gate CLI |
+| Dead-end finding | One unchanged **Playwright regression test** generated from the verified trace |
+| Demo-only output | JSON / Markdown / **SARIF 2.1.0** exports + CI release gate with exit codes `0` / `1` / `2` |
 | No safety model | SSRF/network policy, prompt-injection framing, redaction, fenced leases, budget accounting |
 
 ### The verification matrix
@@ -32,23 +43,61 @@ Every candidate is replayed twice. The verifier does not use model judgment to c
 | Reproduced | Reproduced | `CONFIRMED` |
 | Reproduced / Not reproduced (either order) | | `INTERMITTENT` |
 | Not reproduced | Not reproduced | `UNVERIFIED` |
-| Any execution failure | | `INCONCLUSIVE` |
+| Any execution failure / not evaluable | | `INCONCLUSIVE` |
 
-A finding is shown as a **fully confirmed defect** only when verification is `CONFIRMED`, evidence
-is `COMPLETE`, and (for benchmark runs) adjudication is valid. Everything else is labelled
-honestly: `Suspected`, `Confirmed — evidence incomplete`, or `Inconclusive`.
+A finding is shown as a **fully confirmed defect** only when:
+- verification is `CONFIRMED`,
+- evidence is `COMPLETE` and readable with valid hashes,
+- the expectation source is `VALIDATED`,
+- and, for benchmark runs, adjudication is valid.
 
-## Screens
+An intentionally wrong expectation such as `999.00` when the approved rule says `240.00` is
+**rejected** (`INCONCLUSIVE`, `expectation_status=REJECTED`) even if both replays disagree with it.
 
-![Sentinel finding detail with verified evidence](docs/demo/assets/04-finding-detail.png)
+## How expectation validation works
 
-*Verified finding detail: independent-replay banner, observable assertion, both verification
-attempts, reproduction steps, SHA-256 evidence hashes, and Playwright regression-test export.*
+Run creation can attach reviewed rules to the run policy snapshot; the model never sees or
+controls them:
 
-![Sentinel run detail](docs/demo/assets/03-run-detail.png)
+```json
+{
+  "target_url": "http://localhost:3011/checkout",
+  "objective": "check whether changing the seat count updates the checkout total",
+  "approved_rules": [
+    {
+      "id": "checkout-total-2-seats",
+      "kind": "NUMERIC_EQUALS",
+      "target": "#total",
+      "expected": "240.00",
+      "source": "docs/rules/checkout-pricing.md",
+      "version": "1"
+    }
+  ]
+}
+```
 
-*Run detail: target, objective, budget, agent states, discovered journeys, triage filter, and
-JSON / Markdown / SARIF report exports.*
+Supported deterministic assertion kinds are `TEXT_CONTAINS`, `NUMERIC_EQUALS`,
+`ELEMENT_PRESENT`, and `ELEMENT_ABSENT`. Numeric checks compare exact decimal values, so
+`1240.00` does not match `240.00`. Unsupported kinds are rejected rather than turned into
+false confirmations.
+
+## Broken vs fixed build comparison
+
+`scripts/compare_builds.py` runs **one unchanged Playwright test file** against a candidate and a
+reference build. The file bytes and SHA-256 stay identical; only Playwright `baseURL` changes.
+Each build is run twice with retries disabled.
+
+```bash
+python scripts/compare_builds.py \
+  --test sentinel-finding.spec.ts \
+  --candidate http://localhost:3011 \
+  --reference http://localhost:3012 \
+  --attempts 2 \
+  --out comparison.json
+```
+
+Decisions: `REGRESSION`, `FIX_VERIFIED`, `BOTH_FAIL`, `BOTH_PASS`, `INCONCLUSIVE`. A setup error,
+timeout, missing selector, or execution error never counts as proof.
 
 ## Architecture
 
@@ -62,7 +111,7 @@ flowchart LR
     Agent -->|Playwright + inference| Target[Authorized target]
     Agent -->|evidence| MinIO[(MinIO / S3)]
     Agent -->|candidate traces| Verifier[Independent verifier]
-    Verifier -->|2x replay| Target
+    Verifier -->|rules + 2x replay| Target
     Verifier --> PG
     Orch --> Reports[Report finalizer]
     Reports --> PG
@@ -72,13 +121,14 @@ flowchart LR
 **Components**
 
 - `apps/web` — Next.js 15 authenticated app: sign-in, runs, live progress, findings, evidence
-  viewer, targets, settings, report exports.
-- `services/api` — FastAPI: auth/CSRF/session revocation, run admission control, findings,
-  progress, reports (JSON/Markdown/SARIF), regression-test export, signed artifact access.
+  viewer, expectation provenance, targets, settings, report exports.
+- `services/api` — FastAPI: auth/CSRF/session revocation, run admission control, approved rules,
+  findings, progress, reports (JSON/Markdown/SARIF), regression-test export, signed artifact
+  access.
 - `services/orchestrator` — Durable outbox publisher, dispatcher, supervisor, fenced leases,
   budget accounting, verification dispatch, state machine, report finalizer.
 - `services/agent` — Explorer + Functional agents, Playwright browser layer, SSRF/network policy,
-  policy gate, redaction, independent verifier worker, FIFO worker.
+  policy gate, redaction, deterministic verifier, FIFO worker.
 - `apps/demo-booking` — Seeded benchmark app with 15 planted defects and `clean` / `defective`
   modes, deterministic reset, and isolation tests.
 - `benchmarks` — Harness, metrics, adjudication, qualification logic.
@@ -90,29 +140,27 @@ flowchart LR
 From a verified finding, Sentinel produces:
 
 1. **Evidence bundle** — masked screenshot, replayable action trace, action log; every artifact
-   has a SHA-256 hash, size, policy version, and redaction status.
-2. **Verification record** — both replay attempts and their outcomes, assertion details, evidence
-   completeness, and release eligibility.
+   has a SHA-256 hash, size, policy version, redaction status, readability check, and hash check.
+2. **Verification record** — both replay attempts with measured value, expected value,
+   expectation check, reset status, error/reason, timestamps, and URL.
 3. **Exports** — immutable report snapshot as JSON, Markdown, and SARIF 2.1.0.
 4. **Regression test** — `GET /findings/{id}/regression` returns a standalone Playwright
-   TypeScript test that asserts the expected behavior; it fails on the defective build and passes
-   once the defect is fixed.
-5. **CI gate** — `python scripts/gate_report.py report.json` exits non-zero when a report
-   contains release-eligible defects, so Sentinel can block a release pipeline.
+   TypeScript test using origin-relative navigation. Missing, empty, withheld, corrupt, or
+   unsupported traces/assertions are rejected with HTTP 422/409.
+5. **CI gate** — `python scripts/gate_report.py report.json`:
+   - `0` — complete run with required coverage and no validated blocker,
+   - `1` — validated, release-eligible defect,
+   - `2` — no trustworthy decision (invalid input, partial/failed run, missing coverage,
+     mismatched target/build, or inconsistent expectation evidence).
 
-Example generated regression test (abridged):
+## Screens (seeded UI fixtures)
 
-```ts
-// Generated by Fynryx Sentinel from a verified finding.
-// Finding: <id> — Verification: CONFIRMED (COMPLETE evidence)
-import { test, expect } from "@playwright/test";
+> The screenshots below are generated from seeded UI-test data to exercise interface states.
+> They are not a claim of autonomous discovery. A live Nexus-backed run is separate.
 
-test("Checkout total does not recompute when seat count changes", async ({ page }) => {
-  await page.goto("http://localhost:3011/checkout?date=2025-12-20");
-  await page.getByRole("combobox", { name: "Seats", exact: true }).selectOption("2");
-  await expect(page.locator("#total")).toContainText("240.00");
-});
-```
+![Finding detail with verification and evidence](docs/demo/assets/04-finding-detail.png)
+
+![Run detail](docs/demo/assets/03-run-detail.png)
 
 ## Live proof with Fireworks Nexus
 
@@ -120,14 +168,10 @@ The inference layer is provider-agnostic and speaks the OpenAI-compatible API. I
 run Sentinel against **Fireworks Nexus** using `deepseek/deepseek-v4.1-flash-eco` (configured via
 `INFERENCE_BASE_URL`, `INFERENCE_API_KEY`, `MODEL_EXPLORE`, `MODEL_FUNCTIONAL`, `MODEL_VERIFY`).
 
-In a real local run against the defective demo-booking app, Sentinel:
-
-- navigated search → results → checkout and changed the seat count;
-- observed that the total stayed at `120.00` instead of recomputing;
-- emitted a candidate with an observable assertion (`TEXT_CONTAINS #total = 240.00`);
-- independently replayed the trace twice in fresh contexts → `CONFIRMED`, `COMPLETE` evidence,
-  `release_eligible=true`;
-- stored screenshot, trace, and action-log artifacts and produced a final report.
+In a real local run against the defective demo-booking app, Sentinel navigated from search to
+results to checkout, observed that the total stayed at `120.00` instead of recomputing, emitted a
+candidate with an observable assertion, independently replayed the trace twice, stored evidence,
+and produced a report.
 
 Pricing is configured in budget units per 1K tokens (`PRICE_INPUT_UNITS` / `PRICE_OUTPUT_UNITS`),
 with conservative prompt upper-bound reservations and daily/run spend limits.
@@ -147,12 +191,12 @@ Services: `api`, `orchestrator`, `agent`, `browser` (hardened CDP container), `w
 ### Local development
 
 ```bash
-python -m pytest -q            # unit, integration, security, reliability tests
+python -m pytest -q
 cd apps/web && npx --no-install tsc --noEmit
-cd apps/web && npx --no-install playwright test   # live web e2e (needs local services)
+cd apps/web && npx --no-install playwright test
 ```
 
-Seed the private MVP (default project, demo user, authorized demo target):
+Seed the private MVP:
 
 ```bash
 python scripts/seed.py
@@ -169,7 +213,7 @@ services/agent       Agent runtime, browser layer, verifier
 packages/contracts   Versioned JSON Schema and generated types
 packages/runtime     Shared messaging, leases, outbox, logging
 benchmarks           Benchmark harness, metrics, adjudication
-scripts              Seed, preflight, OpenAPI export, release gate
+scripts              Seed, preflight, OpenAPI export, release gate, build comparison
 tests                Cross-service security, reliability, ops, deploy, e2e tests
 docs                 Design spec, plans, audits, qualification evidence, demo assets
 ```
@@ -196,7 +240,8 @@ docs                 Design spec, plans, audits, qualification evidence, demo as
 
 ## Status
 
-MVP implemented end-to-end. Verified locally with unit/integration/security/reliability suites,
-a deterministic vertical slice, live web e2e tests, and a real Nexus-backed live discovery run.
-See `docs/qualification/` for gate evidence and remaining operational prerequisites (full Docker
-boundary tests require a host with sufficient disk).
+MVP implemented end-to-end with soundness tests for unsupported assertions, invented
+expectations, missing targets, reset failures, trace validation, evidence integrity, gate exit
+codes, and generated-test execution against broken/fixed builds. Verified locally with
+unit/integration/security/reliability suites, a deterministic vertical slice, live web e2e
+tests, and a Nexus-backed live discovery run.

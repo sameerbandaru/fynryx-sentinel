@@ -196,6 +196,11 @@ class Finding(Base):
     elements: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     failure_signature: Mapped[str] = mapped_column(String(128), nullable=False, default="", server_default="")
     assertion: Mapped[dict | None] = mapped_column(JSONB)
+    expectation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="UNREVIEWED", server_default="UNREVIEWED"
+    )
+    expectation_source: Mapped[dict | None] = mapped_column(JSONB)
+    verification_reason: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (UniqueConstraint("run_id", "fingerprint"),)
 
 

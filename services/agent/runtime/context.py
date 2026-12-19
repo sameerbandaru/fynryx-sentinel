@@ -181,16 +181,19 @@ class AgentContext:
                 state_hash=state.state_hash(),
                 error=f"POLICY_DENIED: {gate.reason}",
             )
-        step = record_step(
-            action,
-            {
-                "url": state.url,
-                "element_present": action.params.get("ref"),
-            },
-        )
+        before_state = {
+            "url": state.url,
+            "element_present": action.params.get("ref"),
+        }
         result = self.browser_ctx.act(action)
         if result.ok:
-            self.trace_steps.append(step)
+            self.trace_steps.append(
+                record_step(
+                    action,
+                    before_state,
+                    resolved_locator=getattr(result, "resolved_locator", None),
+                )
+            )
         call_id = f"call_{uuid.uuid4().hex[:24]}"
         self.transcript.append(
             {

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-import { FINDING_WITHHELD, RUN_COMPLETED } from "./fixtures";
+import { FINDING_REJECTED, FINDING_WITHHELD, RUN_COMPLETED } from "./fixtures";
 
 test("login page rejects bad credentials and signs in with seeded user", async ({
   page,
@@ -76,5 +76,14 @@ test("run detail shows journeys, export links, and verification filter", async (
 test("confirmed finding with incomplete evidence is labelled distinctly", async ({ page }) => {
   await page.goto(`/runs/${RUN_COMPLETED}/findings/${FINDING_WITHHELD}`);
   await expect(page.getByText("Confirmed — evidence incomplete")).toBeVisible();
+  await expect(page.getByText("Fully confirmed")).toHaveCount(0);
+});
+
+test("rejected invented expectation cannot authorize a blocker", async ({ page }) => {
+  await page.goto(`/runs/${RUN_COMPLETED}/findings/${FINDING_REJECTED}`);
+  await expect(
+    page.getByText("Expectation rejected — cannot authorize a blocker")
+  ).toBeVisible();
+  await expect(page.getByText("REJECTED", { exact: true })).toBeVisible();
   await expect(page.getByText("Fully confirmed")).toHaveCount(0);
 });

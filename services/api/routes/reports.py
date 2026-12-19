@@ -74,8 +74,10 @@ def _markdown(snapshot) -> str:
                 f"- Confidence: {finding.get('confidence', '')}",
                 f"- Verification: {finding.get('verification_status', '')}",
                 f"- Evidence: {finding.get('evidence_completeness', '')}",
+                f"- Expectation: {finding.get('expectation_status', 'UNREVIEWED')}",
                 f"- Release eligible: "
                 f"{'yes' if finding.get('release_eligible') else 'no'}",
+                f"- Verification reason: {finding.get('verification_reason') or 'none'}",
                 f"- Expected: {finding.get('expected', '')}",
                 f"- Actual: {finding.get('actual', '')}",
             ]

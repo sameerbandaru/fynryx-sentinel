@@ -57,9 +57,16 @@ def _default_project(db):
 
 
 ALLOWED_MODES = {"OBSERVE", "SAFE_TEST", "SANDBOX"}
+SUPPORTED_RULE_KINDS = {
+    "TEXT_CONTAINS",
+    "NUMERIC_EQUALS",
+    "ELEMENT_PRESENT",
+    "ELEMENT_ABSENT",
+    "URL_PATH_EQUALS",
+}
 
 
-def _validate_request(objective, mode, budget):
+def _validate_request(objective, mode, budget, approved_rules=None):
     if not isinstance(objective, str) or not objective.strip():
         raise AuthorizationError("objective is required", 422)
     if mode is not None and mode not in ALLOWED_MODES:
@@ -70,10 +77,24 @@ def _validate_request(objective, mode, budget):
         limit = budget.get("limit_units")
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
             raise AuthorizationError("budget limit_units must be a positive integer", 422)
+    if approved_rules is not None:
+        if not isinstance(approved_rules, list):
+            raise AuthorizationError("approved_rules must be a list", 422)
+        for rule in approved_rules:
+            if not isinstance(rule, dict):
+                raise AuthorizationError("approved rule must be an object", 422)
+            if rule.get("kind") not in SUPPORTED_RULE_KINDS:
+                raise AuthorizationError("approved rule has unsupported kind", 422)
+            if not isinstance(rule.get("target"), str) or not rule["target"].strip():
+                raise AuthorizationError("approved rule requires target", 422)
+            if not isinstance(rule.get("expected"), str) or not rule["expected"].strip():
+                raise AuthorizationError("approved rule requires expected", 422)
 
 
-def create_run(db, user_id, target_url, objective, mode=None, budget=None):
-    _validate_request(objective, mode, budget)
+def create_run(
+    db, user_id, target_url, objective, mode=None, budget=None, approved_rules=None
+):
+    _validate_request(objective, mode, budget, approved_rules)
     admit(db)
     target = db.execute(
         text(
@@ -92,7 +113,9 @@ def create_run(db, user_id, target_url, objective, mode=None, budget=None):
     if not target.valid:
         raise AuthorizationError("target authorization expired or revoked", 403)
 
-    selected_budget = budget or default_budget()
+    selected_budget = dict(budget or default_budget())
+    if approved_rules:
+        selected_budget["approved_rules"] = approved_rules
     snapshot = {
         "authorized_domains": [target.url_pattern],
         "mode": mode or target.mode,

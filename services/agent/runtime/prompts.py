@@ -58,11 +58,10 @@ TOOL_SCHEMA = [
                         "type": "string",
                         "enum": [
                             "TEXT_CONTAINS",
+                            "NUMERIC_EQUALS",
                             "ELEMENT_PRESENT",
                             "ELEMENT_ABSENT",
-                            "HTTP_STATUS",
-                            "CONSOLE_ERROR",
-                            "RESPONSE_BODY_CONTAINS",
+                            "URL_PATH_EQUALS",
                         ],
                     },
                     "target": {"type": "string"},
@@ -121,6 +120,11 @@ TOOL_SCHEMA = [
         {"key": {"type": "string"}},
         ["key"],
     ),
+    _tool(
+        "back",
+        "Navigate back in browser history.",
+        {},
+    ),
 ]
 
 
@@ -148,13 +152,14 @@ def functional_system_prompt() -> str:
         "\nThe user message already contains the current page observation after every "
         "action, so do not call snapshot or screenshot repeatedly. Inspect the observation "
         "and act: use select_option, type, and click with the element names shown in the "
-        "observation as ref (for example ref=\"Search\"), and navigate to the target URL "
-        "or a relevant route under the authorized target origin (such as /checkout when "
-        "the objective mentions checkout). "
+        "observation as ref, and navigate to the target URL or routes you discover under "
+        "the authorized target origin. "
         "After each action, compare the new observation with the expected behavior. If a "
-        "displayed value does not update as expected after changing a control, stop "
-        "experimenting and call assert immediately with an ObservableAssertion such as "
-        '{"kind": "TEXT_CONTAINS", "target": "#total", "expected": "360.00"} plus title, '
-        "expected, and actual (use #<element id> as the target). Do not cycle a control "
-        "through many values without asserting; call finish after asserting."
+        "displayed numeric value does not update as expected after changing a control, stop "
+        "experimenting and call assert immediately with an ObservableAssertion using the "
+        "element id prefixed with # as target and the expected value derived from the "
+        "approved objective or rule. Use NUMERIC_EQUALS for numeric values and "
+        "TEXT_CONTAINS only for text; unsupported assertion kinds are rejected by the "
+        "verifier. Do not cycle a control through many values without asserting; call "
+        "finish after asserting."
     )

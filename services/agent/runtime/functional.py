@@ -1,6 +1,7 @@
 """Functional agent: claim journeys, exercise them, emit candidate findings."""
 
 from fynryx_contracts import FindingCandidate, FindingCategory
+from verifier.assertions import PageStateAdapter, evaluate
 
 from runtime.loop import run_agent
 
@@ -15,10 +16,11 @@ class FunctionalAgent:
             if action.tool != "assert" or action.assertion is None:
                 return
             assertion = action.assertion
-            actual = obs.text(assertion.target) if hasattr(obs, "text") else None
+            evaluation = evaluate(assertion, PageStateAdapter(obs))
+            if not evaluation.violated:
+                return  # expectation met or not evaluable: no candidate emitted
+            actual = evaluation.actual
             expected = assertion.expected
-            if actual is not None and expected in str(actual):
-                return  # assertion holds; no defect observed
             candidate = FindingCandidate(
                 category=FindingCategory.FUNCTIONAL,
                 title=action.params.get("title", f"{assertion.target} mismatch"),

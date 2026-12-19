@@ -12,6 +12,7 @@ class RunIn(BaseModel):
     objective: str
     mode: str | None = None
     budget: dict | None = None
+    approved_rules: list[dict] | None = None
 
 
 @router.post("/runs", status_code=201)
@@ -25,6 +26,7 @@ def create(payload: RunIn, request: Request):
                 payload.objective,
                 payload.mode,
                 payload.budget,
+                payload.approved_rules,
             )
             db.commit()
         except (AuthorizationError, AdmissionError) as exc:

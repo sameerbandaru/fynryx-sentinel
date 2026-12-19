@@ -2,11 +2,11 @@
 
 ## Short description (≤ 180 characters)
 
-> Autonomous QA agent that finds real web defects, proves them with 2x deterministic replay, and exports evidence-backed reports and Playwright regression tests.
+> For release engineers who distrust AI bug reports, Sentinel replays findings twice and exports a Playwright test to check the fix.
 
 ## One-line pitch
 
-**AI agents find bugs. Sentinel proves them.**
+**AI discovers the defect. Sentinel proves the regression, verifies the fix, and leaves behind a permanent test.**
 
 ## Technologies used
 
@@ -23,58 +23,61 @@
 ## How we used Fireworks Nexus
 
 Sentinel uses Nexus as the OpenAI-compatible inference backend for its autonomous browser agents
-(Explorer and Functional roles) and verifier-adjacent live runs. We configured
+(Explorer and Functional roles) and live verification runs. We configured
 `INFERENCE_BASE_URL`, `INFERENCE_API_KEY`, and `MODEL_EXPLORE` / `MODEL_FUNCTIONAL` /
 `MODEL_VERIFY` to use `deepseek/deepseek-v4.1-flash-eco`, and used Nexus during the final build
 phase for live end-to-end discovery runs, prompt/tool-schema iteration, and agent reliability
 testing. Token usage and the model name are visible in Nexus Analytics/Savings screenshots.
 
+## What makes this different
+
+1. **AI expectations are validated independently.** A model-invented expectation (for example
+   `999.00` when the approved rule says `240.00`) is rejected and cannot authorize a blocker.
+2. **Deterministic 2x replay.** Two fresh browser contexts; measured values, expected values,
+   reset status, and failure reasons are persisted per attempt.
+3. **One unchanged Playwright test, two builds.** The generated test file is hashed, typechecked,
+   and run against broken and fixed builds; only `baseURL` changes.
+4. **Evidence integrity and CI decisions.** SHA-256 artifact hashes, readability checks, SARIF
+   export, and a gate with explicit exit codes `0` (clean), `1` (validated blocker), `2` (no
+   trustworthy decision).
+
 ## Demo video outline (4 minutes, own voice)
 
-Aim for 3:45–4:15. Show a genuine run; do not use hardcoded findings or fabricated metrics.
+Aim for 3:45–4:15. Show genuine output; do not use hardcoded findings or fabricated metrics.
 
-1. **0:00–0:20 — Hook**
-   "AI coding agents can write tests, but how do you trust an AI QA agent's bug report? Sentinel
-   doesn't just find defects — it proves them with deterministic replay and turns them into
-   regression tests."
-2. **0:20–0:45 — What it is**
-   Show the app: runs dashboard, new run form (target URL, objective, mode, budget), and the
-   authorized demo target. Explain: "Point Sentinel at an authorized web app and give it an
-   objective. Agents explore and test it in a real browser."
-3. **0:45–1:45 — Live autonomous discovery**
-   Create a run against `http://demo-booking/search` with the checkout objective. Show live
-   progress: agents, journeys, findings appearing. Mention the demo app has 15 planted defects
-   across functional, console/network, and validation/UX categories, and a clean control mode.
-4. **1:45–2:30 — Independent verification**
-   Open the finding detail. Show:
-   - expected vs actual behavior and the observable assertion;
-   - two verification attempts (`REPRODUCED` / `REPRODUCED`);
-   - evidence completeness, release eligibility, and the trust banner.
-   Explain: "The verifier replays the recorded trace twice in fresh browser contexts and
-   evaluates a deterministic assertion. No LLM decides whether the bug is real."
-5. **2:30–3:15 — Proof-carrying evidence**
-   Show the screenshot, reproduction steps, trace/action log, SHA-256 hashes, and report
-   exports (JSON/Markdown/SARIF). Download the generated Playwright regression test and show
-   that it asserts the expected behavior (it fails on the defective build, passes after a fix).
-6. **3:15–3:45 — Product & engineering depth**
-   Briefly show targets/settings and mention security/reliability: SSRF + network policy,
-   prompt-injection framing, redaction, fenced leases, crash recovery, atomic budgets, Docker
-   isolation. Mention `scripts/gate_report.py` for CI release gating.
-7. **3:45–4:00 — Close**
-   "Sentinel is a trust layer for autonomous testing: discovery by AI, proof by deterministic
-   replay, output your CI can consume. Built with Fireworks Nexus."
+1. **0:00–0:20 — Show the symptom first**
+   Two seats cost the same as one. Ask: how can a release engineer tell whether the app or the
+   AI is wrong?
+2. **0:20–0:55 — Objective + Nexus**
+   Enter a real objective and start an authorized run. State the coding agent, registered Nexus
+   option, and one build task performed through Nexus; separate this from the runtime model.
+3. **0:55–1:35 — Autonomous discovery**
+   Show live agent actions, observed price, and the separately reviewed price rule.
+4. **1:35–2:15 — Verification + rejection of a false claim**
+   Show two independent measured values. Present `999.00` as an intentionally wrong control and
+   show exactly why it cannot block a release (expectation rejected, not release-eligible).
+5. **2:15–3:10 — Same test on both builds**
+   Download the generated Playwright test, show its SHA-256, run it against the broken build
+   (assertion fails) and fixed build (passes unchanged).
+6. **3:10–3:35 — Measured value and limits**
+   Show measured developer effort/machine time, setup requirements, and one limitation. Include
+   a historical Livraah example here only if executed and cleared for sharing.
+7. **3:35–4:00 — Favorite Nexus feature + close**
+   Say “My favorite feature about Fireworks Nexus is…” with a specific build experience. End on
+   the test a developer keeps.
 
 ## Required submission checklist
 
 - [ ] Public GitHub repository (verify no secrets in history; `.env` is gitignored)
 - [ ] Project name + ≤180-character description
-- [ ] Live project URL (optional; if unavailable, public repo + demo video are required)
+- [ ] Live project URL (optional; public repo + demo video are required)
 - [ ] 4-minute demo video with own voice (no AI voiceover)
 - [ ] Technologies used
 - [ ] Nexus account ID + Analytics/Savings screenshots (hide API keys/emails/billing)
 - [ ] Nexus usage explanation
 - [ ] LinkedIn / X / Discord profiles
-- [ ] Submit before **Sunday, Dec 20, 8:59 PM PST / Monday, Dec 21, 04:59 UTC**
+- [ ] Confirm eligibility with organizers if prior work exists before the build period
+- [ ] Submit before **Monday, Dec 21, 10:29 AM IST / 04:59 UTC**
 
 ## Recording tips
 

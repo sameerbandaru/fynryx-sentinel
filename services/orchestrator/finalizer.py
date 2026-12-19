@@ -40,6 +40,10 @@ def _finding_snapshot(db, finding):
         "verification_status": finding.verification_status,
         "evidence_completeness": finding.evidence_completeness,
         "release_eligible": finding.release_eligible,
+        "expectation_status": finding.expectation_status,
+        "expectation_source": finding.expectation_source,
+        "verification_reason": finding.verification_reason,
+        "assertion": finding.assertion,
         "expected": finding.expected,
         "actual": finding.actual,
         "routes": finding.routes or [],
@@ -86,7 +90,8 @@ def finalize_run(db, run_id, version=1):
         text(
             """select id, category, title, severity, confidence,
                       verification_status, evidence_completeness, release_eligible,
-                      expected, actual, routes, elements, failure_signature
+                      expectation_status, expectation_source, verification_reason,
+                      assertion, expected, actual, routes, elements, failure_signature
                from findings where run_id=:id
                order by release_eligible desc, verification_status, id"""
         ),

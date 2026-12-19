@@ -35,6 +35,7 @@ FINDING_UNVERIFIED = "44444444-4444-4444-8444-444444444444"
 FINDING_WITHHELD = "55555555-5555-4555-8555-555555555555"
 FINDING_EXPIRED = "66666666-6666-4666-8666-666666666666"
 FINDING_LOADFAIL = "77777777-7777-4777-8777-777777777777"
+FINDING_REJECTED = "88888888-8888-4888-8888-888888888888"
 
 CSRF_TOKEN = "web-e2e-csrf-token"
 PNG = base64.b64decode(
@@ -42,17 +43,46 @@ PNG = base64.b64decode(
 )
 
 
-def _finding(db, finding_id, run_id, title, status, completeness, eligible, signature):
+def _finding(
+    db,
+    finding_id,
+    run_id,
+    title,
+    status,
+    completeness,
+    eligible,
+    signature,
+    *,
+    expectation_status=None,
+    expectation_source=None,
+    assertion=None,
+    verification_reason=None,
+):
+    expectation_status = expectation_status or ("VALIDATED" if eligible else "UNREVIEWED")
+    expectation_source = expectation_source or {
+        "id": "checkout-total-3-seats",
+        "kind": "TEXT_CONTAINS",
+        "target": "#total",
+        "expected": "360.00",
+        "source": "docs/rules/checkout-pricing.md",
+        "version": "1",
+    }
+    assertion = assertion or {
+        "kind": "TEXT_CONTAINS",
+        "target": "#total",
+        "expected": "360.00",
+    }
     db.execute(
         text(
             """insert into findings
                (id, run_id, fingerprint, category, title, severity, confidence,
                 verification_status, evidence_completeness, release_eligible,
-                expected, actual, routes, elements, failure_signature, assertion)
+                expected, actual, routes, elements, failure_signature, assertion,
+                expectation_status, expectation_source, verification_reason)
                values (cast(:id as uuid), cast(:run as uuid), :fp, 'FUNCTIONAL',
                        :title, 'medium', 0.5, :vs, :ec, :re, :exp, :act,
                        '["/checkout"]'::jsonb, '["#total"]'::jsonb, :sig,
-                       cast(:assertion as jsonb))"""
+                       cast(:assertion as jsonb), :xs, cast(:xsrc as jsonb), :vr)"""
         ),
         {
             "id": finding_id,
@@ -65,9 +95,10 @@ def _finding(db, finding_id, run_id, title, status, completeness, eligible, sign
             "exp": "total equals fare times seats",
             "act": "total stayed at 120.00 after selecting 3 seats",
             "sig": signature,
-            "assertion": json.dumps(
-                {"kind": "TEXT_CONTAINS", "target": "#total", "expected": "360.00"}
-            ),
+            "assertion": json.dumps(assertion),
+            "xs": expectation_status,
+            "xsrc": json.dumps(expectation_source),
+            "vr": verification_reason,
         },
     )
 
@@ -230,6 +261,30 @@ def seed(db, store):
         False,
         "loadfail",
     )
+    _finding(
+        db,
+        FINDING_REJECTED,
+        COMPLETED_RUN,
+        "Invented total expectation rejected",
+        "INCONCLUSIVE",
+        "INCOMPLETE",
+        False,
+        "rejected",
+        expectation_status="REJECTED",
+        expectation_source={
+            "id": "checkout-total-3-seats",
+            "kind": "TEXT_CONTAINS",
+            "target": "#total",
+            "expected": "360.00",
+            "source": "docs/rules/checkout-pricing.md",
+            "version": "1",
+        },
+        assertion={"kind": "TEXT_CONTAINS", "target": "#total", "expected": "999.00"},
+        verification_reason=(
+            "assertion expects '999.00' but approved rule checkout-total-3-seats "
+            "requires '360.00'"
+        ),
+    )
 
     screenshot = _artifact(db, store, COMPLETED_RUN, data=PNG)
     trace = _artifact(
@@ -285,6 +340,7 @@ def seed(db, store):
                             "verification_status": "CONFIRMED",
                             "evidence_completeness": "COMPLETE",
                             "release_eligible": True,
+                            "expectation_status": "VALIDATED",
                         }
                     ],
                 }
