@@ -56,7 +56,7 @@ Numeric expectations use exact decimal comparison (`NUMERIC_EQUALS`), so
 ## Verification executed locally
 
 - `python -m pytest -q` (with local Postgres, Redis 6 fallback and local S3
-  stub): **240 passed, 5 skipped**.
+  stub): **241 passed, 5 skipped**.
 - `npx --no-install playwright test` in `apps/web`: **20 passed** (19 plus the
   rejected-expectation UI case; product spec rerun **7 passed** after a strict
   locator fix).

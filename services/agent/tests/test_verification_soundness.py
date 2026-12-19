@@ -175,6 +175,20 @@ def _row(db, finding_id):
     ).first()
 
 
+def test_any_matching_approved_rule_can_validate_expected_value(db, budgeted_lease):
+    finding_id, store = _seed(db, budgeted_lease, _assertion(expected="480.00"))
+    engine = _Engine(lambda: _Context(total="120.00"))
+    rules = [
+        _rule(expected="240.00"),
+        {"id": "rule-2", "kind": "NUMERIC_EQUALS", "target": "#total", "expected": "480.00"},
+    ]
+    status = verify_finding(
+        db, budgeted_lease, finding_id, engine, _policy(rules), store
+    )
+    assert status.value == "CONFIRMED"
+    assert _row(db, finding_id).expectation_status == "VALIDATED"
+
+
 def test_stale_page_with_approved_rule_is_confirmed(db, budgeted_lease):
     finding_id, store = _seed(db, budgeted_lease, _assertion())
     engine = _Engine(lambda: _Context(total="120.00"))

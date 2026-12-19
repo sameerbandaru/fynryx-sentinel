@@ -160,6 +160,7 @@ def functional_system_prompt() -> str:
         "element id prefixed with # as target and the expected value derived from the "
         "approved objective or rule. Use NUMERIC_EQUALS for numeric values and "
         "TEXT_CONTAINS only for text; unsupported assertion kinds are rejected by the "
-        "verifier. Do not cycle a control through many values without asserting; call "
-        "finish after asserting."
+        "verifier. Never change the same control more than twice: if the first change "
+        "does not update the displayed value as expected, call assert immediately and "
+        "then call finish. Do not cycle a control through many values without asserting."
     )

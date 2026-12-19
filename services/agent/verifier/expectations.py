@@ -75,14 +75,15 @@ def validate_expectation(assertion, policy) -> ExpectationCheck:
             "UNREVIEWED",
             f"no approved rule matches {kind} on {getattr(assertion, 'target', '')}",
         )
-    rule = matches[0]
     expected = str(getattr(assertion, "expected", ""))
-    if _expected_matches(kind, expected, rule.get("expected", "")):
-        return ExpectationCheck(
-            "VALIDATED",
-            f"matches approved rule {rule.get('id', 'rule')}",
-            rule=rule,
-        )
+    for rule in matches:
+        if _expected_matches(kind, expected, rule.get("expected", "")):
+            return ExpectationCheck(
+                "VALIDATED",
+                f"matches approved rule {rule.get('id', 'rule')}",
+                rule=rule,
+            )
+    rule = matches[0]
     return ExpectationCheck(
         "REJECTED",
         (
