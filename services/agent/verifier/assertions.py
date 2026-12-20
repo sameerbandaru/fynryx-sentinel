@@ -47,6 +47,10 @@ class PageStateAdapter:
     def __init__(self, state):
         self._state = state
 
+    @property
+    def url(self):
+        return self._state.url
+
     def text(self, target: str):
         return self._state.text(target)
 

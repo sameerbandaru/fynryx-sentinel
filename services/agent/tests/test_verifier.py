@@ -2,8 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 from agent_helpers import assertion, trace_to
+from browser.interface import PageState
 from fynryx_contracts import ObservableAssertion
-from verifier.assertions import evaluate
+from verifier.assertions import PageStateAdapter, evaluate
 from verifier.matrix import classify
 from verifier.replay import replay
 
@@ -66,3 +67,11 @@ def test_url_path_assertion_is_not_evaluable_on_blank_page():
     result = evaluate(assertion, page)
     assert result.outcome == "NOT_EVALUABLE"
     assert result.reason == "page has no URL"
+
+
+def test_page_state_adapter_exposes_url_for_path_assertions():
+    state = PageState(url="http://localhost:4011/login", dom={"title": "Login"})
+    assertion = ObservableAssertion(kind="URL_PATH_EQUALS", target="path", expected="/")
+    result = evaluate(assertion, PageStateAdapter(state))
+    assert result.outcome == "VIOLATED"
+    assert result.actual == "/login"

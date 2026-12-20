@@ -124,6 +124,28 @@ def test_engine_screenshot_masks_passwords(engine, policy, test_server):
         ctx.close()
 
 
+def test_engine_applies_policy_viewport(engine, test_server):
+    from agent_helpers import action
+    from fynryx_contracts import RunPolicySnapshot
+
+    policy = RunPolicySnapshot(
+        authorized_domains=["localhost"],
+        mode="SAFE_TEST",
+        budget={"viewport": {"width": 393, "height": 852}},
+        redaction_policy_version="v1",
+        policy_epoch=1,
+    )
+    ctx = engine.open_context(policy)
+    try:
+        assert ctx.act(action("navigate", url=test_server + "/")).ok
+        width = ctx._page.evaluate("() => window.innerWidth")
+        height = ctx._page.evaluate("() => window.innerHeight")
+        assert width == 393
+        assert height == 852
+    finally:
+        ctx.close()
+
+
 def test_engine_action_limit(engine, test_server):
     from agent_helpers import action
     from browser.engine import PlaywrightEngine

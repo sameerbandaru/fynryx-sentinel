@@ -16,6 +16,7 @@ Supported rule kinds:
 import re
 from dataclasses import asdict, dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from urllib.parse import urlsplit
 
 SUPPORTED_RULE_KINDS = {
     "TEXT_CONTAINS",
@@ -230,6 +231,9 @@ def validate_expectation(assertion, policy, trace=None) -> ExpectationCheck:
     expected = str(getattr(assertion, "expected", ""))
     for rule in matches:
         if _expected_matches(kind, expected, rule.get("expected", "")):
+            scope_error = _literal_scope_error(rule, trace)
+            if scope_error:
+                return ExpectationCheck("REJECTED", scope_error, rule=rule)
             return ExpectationCheck(
                 "VALIDATED",
                 f"matches approved rule {rule.get('id', 'rule')}",
@@ -244,6 +248,36 @@ def validate_expectation(assertion, policy, trace=None) -> ExpectationCheck:
         ),
         rule=rule,
     )
+
+
+def _url_identity(url: str) -> tuple[str, str, str] | None:
+    parsed = urlsplit(str(url or ""))
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return (parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/") or "/")
+
+
+def _literal_scope_error(rule: dict, trace) -> str | None:
+    required_tools = rule.get("required_tools") or []
+    target_url = rule.get("target_url")
+    if not required_tools and not target_url:
+        return None
+    if not isinstance(trace, list) or not trace:
+        return "rule scope requires a recorded trace"
+    tools = {step.get("tool") for step in trace if isinstance(step, dict)}
+    for tool in required_tools:
+        if tool not in tools:
+            return f"rule scope requires action {tool!r} in the trace"
+    if target_url:
+        expected_identity = _url_identity(target_url)
+        navigated = {
+            _url_identity((step.get("params") or {}).get("url", ""))
+            for step in trace
+            if isinstance(step, dict) and step.get("tool") == "navigate"
+        }
+        if expected_identity not in navigated:
+            return f"rule scope requires navigating to {target_url!r}"
+    return None
 
 
 def _expected_matches(kind: str, assertion_expected: str, rule_expected) -> bool:

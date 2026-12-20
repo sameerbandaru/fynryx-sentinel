@@ -124,3 +124,45 @@ def test_literal_rules_still_work():
     }
     result = validate_expectation(_assertion("360.00"), _policy([rule]))
     assert result.status == "VALIDATED"
+
+
+def test_url_path_rule_scope_requires_back_and_target_navigation():
+    rule = {
+        "id": "signin-back",
+        "kind": "URL_PATH_EQUALS",
+        "target": "path",
+        "expected": "/",
+        "target_url": "http://demo-booking/",
+        "required_tools": ["back"],
+        "source": "test",
+        "version": "1",
+    }
+    assertion = _assertion(kind="URL_PATH_EQUALS", target="path", expected="/")
+    good_trace = [
+        {
+            "tool": "navigate",
+            "params": {"url": "http://demo-booking/"},
+            "locator": {"strategy": "role_name", "role": "button", "name": "navigate"},
+            "preconditions": {},
+        },
+        {
+            "tool": "back",
+            "params": {},
+            "locator": {"strategy": "role_name", "role": "button", "name": "back"},
+            "preconditions": {},
+        },
+    ]
+    assert (
+        validate_expectation(assertion, _policy([rule]), good_trace).status
+        == "VALIDATED"
+    )
+    no_back = validate_expectation(assertion, _policy([rule]), good_trace[:1])
+    assert no_back.status == "REJECTED"
+    assert "requires action 'back'" in no_back.reason
+    wrong_url = validate_expectation(
+        assertion,
+        _policy([rule]),
+        [dict(good_trace[0], params={"url": "http://other.example/"}), good_trace[1]],
+    )
+    assert wrong_url.status == "REJECTED"
+    assert "requires navigating to" in wrong_url.reason

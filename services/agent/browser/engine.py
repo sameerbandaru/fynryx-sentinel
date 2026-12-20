@@ -73,7 +73,16 @@ class PlaywrightEngine:
 
     def open_context(self, policy):
         browser = self._ensure_browser()
-        context = browser.new_context()
+        budget = getattr(policy, "budget", None) or {}
+        viewport = budget.get("viewport") if isinstance(budget, dict) else None
+        if not isinstance(viewport, dict):
+            viewport = None
+        else:
+            viewport = {
+                "width": int(viewport.get("width", 1280)),
+                "height": int(viewport.get("height", 720)),
+            }
+        context = browser.new_context(viewport=viewport)
         page = context.new_page()
         page.set_default_timeout(self._limits.get("action_timeout_ms", 5000))
         return PlaywrightContext(

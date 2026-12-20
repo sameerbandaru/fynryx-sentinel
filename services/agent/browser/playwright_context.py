@@ -193,7 +193,7 @@ class PlaywrightContext:
 
     def _settle_after(self, action) -> None:
         params = action.params or {}
-        if action.tool in {"click", "press_key", "back"} or (
+        if action.tool in {"navigate", "click", "press_key", "back"} or (
             action.tool == "type" and params.get("submit")
         ):
             try:
@@ -201,7 +201,7 @@ class PlaywrightContext:
             except Exception:
                 pass
             try:
-                self._page.wait_for_timeout(250)
+                self._page.wait_for_timeout(500 if action.tool == "navigate" else 250)
             except Exception:
                 pass
 
@@ -291,16 +291,38 @@ class PlaywrightContext:
         for role in preferred:
             strategies.append({"strategy": "role_name", "role": role, "name": ref})
         strategies.append({"strategy": "css_fingerprint", "css": f"#{ref}", "fingerprint": ""})
-        for strategy in strategies:
-            try:
-                if strategy["strategy"] == "css_fingerprint":
-                    found = self._page.locator(strategy["css"])
-                    if found.count() == 1:
-                        return found, strategy
+        for attempt in range(12):
+            for strategy in strategies:
+                try:
+                    if strategy["strategy"] == "css_fingerprint":
+                        found = self._page.locator(strategy["css"])
+                        if found.count() == 1:
+                            return found, strategy
+                        continue
+                    found = resolve_locator(self._page, strategy)
+                    return found, strategy
+                except LocatorError:
+                    # If several controls share a role/name, prefer the unique
+                    # visible one (mobile landing pages often duplicate header/menu
+                    # controls). Ambiguous visible matches still fail closed.
+                    try:
+                        if strategy["strategy"] == "role_name":
+                            candidate = self._page.get_by_role(
+                                strategy["role"], name=strategy["name"], exact=True
+                            )
+                            visible = candidate.locator("visible=true")
+                            if visible.count() == 1:
+                                return visible, strategy
+                    except Exception:
+                        pass
                     continue
-                return resolve_locator(self._page, strategy), strategy
-            except (LocatorError, KeyError):
-                continue
+                except KeyError:
+                    continue
+            if attempt < 11:
+                try:
+                    self._page.wait_for_timeout(250)
+                except Exception:
+                    pass
         raise LocatorError(f"ref {ref!r} could not be resolved uniquely")
 
     def _act_on_ref(self, action):
