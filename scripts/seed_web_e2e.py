@@ -170,17 +170,39 @@ def seed(db, store):
     db.execute(
         text(
             """insert into authorized_targets
-               (id, project_id, url_pattern, mode, active, approved_by, approved_at)
+               (id, project_id, url_pattern, mode, active, approved_by, approved_at,
+                expires_at)
                values (gen_random_uuid(), :p, 'http://demo-booking%', 'SAFE_TEST',
-                       true, 'seed', now())"""
+                       true, 'seed', now(), null),
+                      (gen_random_uuid(), :p, 'http://localhost:3011', 'SAFE_TEST',
+                       true, 'seed', now(), null),
+                      (gen_random_uuid(), :p, 'http://localhost:3012', 'SAFE_TEST',
+                       true, 'seed', now(), null),
+                      (gen_random_uuid(), :p, 'http://expired.example', 'SAFE_TEST',
+                       true, 'seed', now(), now() - interval '1 day')"""
         ),
         {"p": project_id},
     )
+    rule = {
+        "id": "checkout-fare",
+        "kind": "QUANTITY_UNIT_FARE",
+        "target_url": "http://localhost:3011/checkout",
+        "route": "/checkout",
+        "quantity_control": "Seats",
+        "result_target": "#total",
+        "unit_fare": "120.00",
+        "precision": 2,
+        "promotion_condition": "none",
+        "options": ["1", "2", "3", "4"],
+        "max_cases": 4,
+        "source": "docs/rules/checkout-pricing.md",
+        "version": "1",
+    }
     policy = json.dumps(
         {
             "authorized_domains": ["http://demo-booking%"],
             "mode": "SAFE_TEST",
-            "budget": {"limit_units": 200},
+            "budget": {"limit_units": 200, "approved_rules": [rule]},
             "redaction_policy_version": "v1",
             "policy_epoch": 1,
         }
@@ -346,6 +368,71 @@ def seed(db, store):
                 }
             ),
         },
+    )
+
+    def _attempt(status, actual, expected):
+        return {
+            "status": status,
+            "measurement": {
+                "kind": "NUMERIC_EQUALS",
+                "target": "#total",
+                "expected": expected,
+                "actual": actual,
+                "outcome": "MET" if status == "passed" else "VIOLATED",
+            },
+        }
+
+    comparison_cases = []
+    for quantity, expected in (
+        ("1", "120.00"),
+        ("2", "240.00"),
+        ("3", "360.00"),
+        ("4", "480.00"),
+    ):
+        candidate = [_attempt("passed", expected, expected)] * 2
+        if quantity == "4":
+            candidate = [_attempt("assertion_failed", "120.00", expected)] * 2
+        comparison_cases.append(
+            {
+                "case_id": f"checkout-fare:q={quantity}",
+                "quantity": quantity,
+                "expected": expected,
+                "test_sha256": "a" * 64,
+                "evidence_ids": [f"measurement:q{quantity}:candidate:1"],
+                "attempts": {
+                    "candidate": candidate,
+                    "reference": [_attempt("passed", expected, expected)] * 2,
+                },
+            }
+        )
+    comparison_payload = {
+        "version": 1,
+        "rule": rule,
+        "candidate_build": {
+            "id": "candidate-defective",
+            "target_url": "http://localhost:3011",
+        },
+        "reference_build": {
+            "id": "reference-clean",
+            "target_url": "http://localhost:3012",
+        },
+        "environment": {"browser": "chromium", "timezone": "Asia/Kolkata"},
+        "required_case_ids": [f"checkout-fare:q={q}" for q in ("1", "2", "3", "4")],
+        "cases": comparison_cases,
+        "decision": "BLOCK",
+    }
+    report_id = db.scalar(
+        text("select id from run_reports where run_id=cast(:r as uuid) limit 1"),
+        {"r": COMPLETED_RUN},
+    )
+    db.execute(
+        text(
+            """insert into comparisons
+               (id, run_id, original_report_id, version, decision, payload)
+               values (gen_random_uuid(), cast(:r as uuid), :rep, 1, 'BLOCK',
+                       cast(:p as jsonb))"""
+        ),
+        {"r": COMPLETED_RUN, "rep": report_id, "p": json.dumps(comparison_payload)},
     )
 
     withheld = _artifact(

@@ -30,6 +30,33 @@ _COLLECT_JS = """() => {
   return out;
 }"""
 
+_CONTROLS_JS = """() => {
+  const out = [];
+  document.querySelectorAll('button, a[href], input, select, textarea, [role="button"]').forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const top = document.elementFromPoint(cx, cy);
+    const hit = !top || el === top || el.contains(top) || top.contains(el);
+    let covering = null;
+    if (!hit && top) covering = top.id || top.getAttribute('data-testid') || top.tagName.toLowerCase();
+    out.push({
+      label: String(el.getAttribute('aria-label') || el.getAttribute('data-testid') || el.innerText || el.value || '').trim().slice(0, 80),
+      tag: el.tagName.toLowerCase(),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      clipped: rect.left < 0 || rect.top < 0 || rect.right > window.innerWidth || rect.bottom > window.innerHeight,
+      hit_ok: hit,
+      covered_by: covering,
+      small_tap: rect.height < 44 || rect.width < 44,
+    });
+  });
+  return out;
+}"""
+
 _ARIA_JS = """() => {
   const parts = [];
   const walk = (el, depth) => {
@@ -125,6 +152,10 @@ class PlaywrightContext:
             dom["_aria"] = self._page.evaluate(_ARIA_JS) or ""
         except Exception:
             dom["_aria"] = ""
+        try:
+            dom["_controls"] = self._page.evaluate(_CONTROLS_JS) or []
+        except Exception:
+            dom["_controls"] = []
         return PageState(
             url=self._page.url,
             dom=dom,
@@ -224,7 +255,10 @@ class PlaywrightContext:
         if tool == "back":
             self._page.go_back(wait_until="domcontentloaded", timeout=ACTION_TIMEOUT_MS)
             return None
-        if tool in {"click", "type", "select_option", "press_key", "extract"}:
+        if tool == "press_key":
+            self._page.keyboard.press(str(params.get("key", "Enter")))
+            return None
+        if tool in {"click", "type", "select_option", "extract"}:
             return self._act_on_ref(action)
         if tool == "scroll":
             direction = params.get("direction", "down")

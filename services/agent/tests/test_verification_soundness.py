@@ -364,6 +364,46 @@ def test_corrupt_evidence_prevents_release_eligibility(db, budgeted_lease):
     assert row.release_eligible is False
 
 
+def test_quantity_rule_missing_readback_cannot_block(db, budgeted_lease):
+    finding_id, store = _seed(
+        db,
+        budgeted_lease,
+        _assertion(expected="360.00"),
+        trace=[
+            {
+                "tool": "navigate",
+                "params": {"url": "http://demo-booking/checkout"},
+                "locator": {"strategy": "role_name", "role": "button", "name": "navigate"},
+                "preconditions": {},
+            }
+        ],
+    )
+    rule = {
+        "id": "checkout-fare",
+        "kind": "QUANTITY_UNIT_FARE",
+        "target_url": "http://demo-booking/checkout",
+        "route": "/checkout",
+        "quantity_control": "Seats",
+        "result_target": "#total",
+        "unit_fare": "120.00",
+        "precision": 2,
+        "promotion_condition": "none",
+        "options": ["1", "2", "3", "4"],
+        "max_cases": 4,
+        "source": "test",
+        "version": "1",
+    }
+    engine = _Engine(lambda: _Context(total="360.00"))
+    status = verify_finding(
+        db, budgeted_lease, finding_id, engine, _policy([rule]), store
+    )
+    assert status.value == "INCONCLUSIVE"
+    row = _row(db, finding_id)
+    assert row.expectation_status == "REJECTED"
+    assert row.release_eligible is False
+    assert "quantity readback missing" in row.verification_reason
+
+
 def test_redelivery_reuses_stored_attempts(db, budgeted_lease):
     finding_id, store = _seed(db, budgeted_lease, _assertion())
     first_engine = _Engine(lambda: _Context(total="120.00"))

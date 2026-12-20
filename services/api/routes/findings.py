@@ -1,8 +1,13 @@
 import json
 
 from artifacts.storage import MinioArtifactStore
+from auth.governance import (
+    GovernanceError,
+    require_scope_access,
+    scoped_project_id,
+)
 from db.session import SessionLocal
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from services.regression import artifact_bytes, artifact_digest, render_regression_test
 from sqlalchemy import text
@@ -39,7 +44,11 @@ def serialize(row):
 
 
 @router.get("/runs/{run_id}/findings")
-def list_findings(run_id: str, verification_status: str | None = None):
+def list_findings(
+    run_id: str,
+    request: Request,
+    verification_status: str | None = None,
+):
     allowed = {"CONFIRMED", "INTERMITTENT", "UNVERIFIED", "INCONCLUSIVE"}
     if verification_status is not None and verification_status not in allowed:
         raise HTTPException(status_code=422, detail="invalid verification status")
@@ -51,19 +60,45 @@ def list_findings(run_id: str, verification_status: str | None = None):
         params["status"] = verification_status
     sql += " order by release_eligible desc, verification_status, id"
     with SessionLocal() as db:
+        try:
+            scope = scoped_project_id(db, request)
+            if scope:
+                run_row = db.execute(
+                    text(
+                        "select project_id from runs where id=cast(:id as uuid)"
+                    ),
+                    {"id": run_id},
+                ).first()
+                if run_row is None or str(run_row.project_id) != str(scope):
+                    raise HTTPException(status_code=404, detail="run not found")
+        except GovernanceError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
         rows = db.execute(text(sql), params).fetchall()
     return [serialize(r) for r in rows]
 
 
 @router.get("/findings/{finding_id}")
-def get_finding(finding_id: str):
+def get_finding(finding_id: str, request: Request):
     with SessionLocal() as db:
         row = db.execute(
-            text(f"select {_COLUMNS} from findings where id = cast(:id as uuid)"),
+            text(
+                """select f.id, f.run_id, f.category, f.title, f.severity,
+                           f.confidence, f.verification_status,
+                           f.evidence_completeness, f.release_eligible, f.expected,
+                           f.actual, f.routes, f.elements, f.failure_signature,
+                           f.assertion, f.expectation_status, f.expectation_source,
+                           f.verification_reason, r.project_id
+                    from findings f join runs r on r.id=f.run_id
+                    where f.id = cast(:id as uuid)"""
+            ),
             {"id": finding_id},
         ).first()
         if row is None:
             raise HTTPException(status_code=404, detail="finding not found")
+        try:
+            require_scope_access(db, request, row.project_id)
+        except GovernanceError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
         evidence = db.execute(
             text(
                 """select e.role, a.id as artifact_id, a.kind, a.content_type,

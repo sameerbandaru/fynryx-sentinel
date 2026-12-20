@@ -1,7 +1,10 @@
 """Report finalizer: idempotent snapshot for terminal runs."""
 
+import json
+
 from fynryx_contracts import RunState
 from reports import generate_report
+from sentinel_runtime.comparisons import validate_comparison
 from sqlalchemy import text
 from state_machine import TERMINAL
 
@@ -73,7 +76,7 @@ def _finding_snapshot(db, finding):
     }
 
 
-def finalize_run(db, run_id, version=1):
+def finalize_run(db, run_id, version=1, comparison=None, parent_comparison_id=None):
     row = db.execute(
         text(
             """select id, state, termination_reason, target_url, objective,
@@ -125,4 +128,45 @@ def finalize_run(db, run_id, version=1):
         ],
         "findings": [_finding_snapshot(db, finding) for finding in findings],
     }
-    return generate_report(db, run_id, version, snapshot)
+    report = generate_report(db, run_id, version, snapshot)
+    if comparison is not None:
+        validation = validate_comparison(comparison)
+        if validation["problems"]:
+            raise ValueError("; ".join(validation["problems"]))
+        report_row = db.execute(
+            text(
+                """select id from run_reports
+                   where run_id=:r and version=:v"""
+            ),
+            {"r": run_id, "v": version},
+        ).first()
+        next_version = (
+            db.execute(
+                text(
+                    """select coalesce(max(version), 0) + 1 from comparisons
+                       where run_id=:r"""
+                ),
+                {"r": run_id},
+            ).scalar()
+            or 1
+        )
+        payload = dict(comparison)
+        payload["decision"] = validation["decision"]
+        db.execute(
+            text(
+                """insert into comparisons
+                   (id, run_id, original_report_id, parent_comparison_id, version,
+                    decision, payload)
+                   values (gen_random_uuid(), :r, :rep, cast(:parent as uuid),
+                           :v, :d, cast(:p as jsonb))"""
+            ),
+            {
+                "r": run_id,
+                "rep": report_row.id if report_row else None,
+                "parent": parent_comparison_id,
+                "v": next_version,
+                "d": validation["decision"],
+                "p": json.dumps(payload),
+            },
+        )
+    return report

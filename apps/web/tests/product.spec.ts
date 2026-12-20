@@ -26,8 +26,8 @@ test("targets page lists authorized targets read-only", async ({ page }) => {
   await page.goto("/targets");
   await expect(page.getByRole("heading", { name: "Authorized targets" })).toBeVisible();
   await expect(page.getByText("http://demo-booking%")).toBeVisible();
-  await expect(page.getByText("Active", { exact: true })).toBeVisible();
-  await expect(page.getByText("SAFE_TEST")).toBeVisible();
+  await expect(page.getByText("Active", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("SAFE_TEST").first()).toBeVisible();
 });
 
 test("settings page shows server-side budgets and inference config", async ({ page }) => {

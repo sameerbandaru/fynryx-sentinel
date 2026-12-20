@@ -1,7 +1,8 @@
 """Authorized targets (read-only for the private MVP)."""
 
+from auth.governance import GovernanceError, scoped_project_id
 from db.session import SessionLocal
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 router = APIRouter()
@@ -39,16 +40,21 @@ def serialize(row):
 
 
 @router.get("/targets")
-def list_targets():
+def list_targets(request: Request):
     with SessionLocal() as db:
-        rows = db.execute(
-            text(
-                """select id, project_id, url_pattern, mode, approved_by, approved_at,
+        try:
+            scope = scoped_project_id(db, request)
+        except GovernanceError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        sql = """select id, project_id, url_pattern, mode, approved_by, approved_at,
                           expires_at, revoked_at, revoked_by, active,
                           (active and revoked_at is null
                            and (expires_at is null or expires_at > now())) as valid
-                   from authorized_targets
-                   order by approved_at desc nulls last, url_pattern"""
-            )
-        ).fetchall()
+                   from authorized_targets"""
+        params = {}
+        if scope:
+            sql += " where project_id=cast(:p as uuid)"
+            params["p"] = scope
+        sql += " order by approved_at desc nulls last, url_pattern"
+        rows = db.execute(text(sql), params).fetchall()
     return [serialize(row) for row in rows]

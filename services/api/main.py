@@ -9,8 +9,12 @@ from middleware.limits import RateLimiter
 from routes.artifacts import router as artifacts_router
 from routes.auth import COOKIE, CSRF_COOKIE
 from routes.auth import router as auth_router
+from routes.comparisons import router as comparisons_router
 from routes.findings import router as findings_router
+from routes.fix_verification import router as fix_verification_router
+from routes.governance import router as governance_router
 from routes.health import router as health_router
+from routes.monitored_checks import router as monitored_checks_router
 from routes.progress import router as progress_router
 from routes.reports import router as reports_router
 from routes.runs import router as runs_router
@@ -25,11 +29,23 @@ app.include_router(findings_router)
 app.include_router(progress_router)
 app.include_router(reports_router)
 app.include_router(artifacts_router)
+app.include_router(comparisons_router)
+app.include_router(fix_verification_router)
+app.include_router(governance_router)
+app.include_router(monitored_checks_router)
 app.include_router(targets_router)
 app.include_router(settings_router)
 
 CSRF_EXEMPT = {"/auth/login", "/auth/logout"}
-PROTECTED_PREFIXES = ("/runs", "/findings", "/artifacts", "/targets", "/settings")
+PROTECTED_PREFIXES = (
+    "/runs",
+    "/findings",
+    "/artifacts",
+    "/targets",
+    "/settings",
+    "/projects",
+    "/monitored-checks",
+)
 RATE_LIMITER = RateLimiter(int(os.environ.get("RATE_LIMIT_PER_MINUTE", "600")))
 
 

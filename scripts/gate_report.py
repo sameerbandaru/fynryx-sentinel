@@ -16,6 +16,11 @@ import sys
 import urllib.request
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "runtime"))
+
+from sentinel_runtime.comparisons import validate_comparison  # noqa: E402
+
 REQUIRED_ROLES = {"EXPLORER", "FUNCTIONAL"}
 REQUIRED_FINDING_FIELDS = {
     "id",
@@ -124,6 +129,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("report", help="report JSON file or URL")
     parser.add_argument("--expect-target", default=None)
     parser.add_argument("--expect-build", default=None)
+    parser.add_argument("--comparison", default=None, help="linked comparison JSON file")
+    parser.add_argument(
+        "--require-comparison",
+        action="store_true",
+        help="fail with exit 2 unless a valid versioned comparison is supplied",
+    )
     try:
         args = parser.parse_args(argv)
     except SystemExit:
@@ -136,18 +147,49 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(report, dict):
         print("invalid report: expected a JSON object", file=sys.stderr)
         return 2
+    comparison = None
+    if args.comparison:
+        try:
+            comparison = load_report(args.comparison)
+        except Exception as exc:
+            print(f"failed to load comparison: {exc}", file=sys.stderr)
+            return 2
+    elif isinstance(report.get("comparison"), dict):
+        comparison = report["comparison"]
+    if args.require_comparison and comparison is None:
+        print(
+            "  NO-TRUSTWORTHY-DECISION: required versioned comparison is missing"
+        )
+        return 2
     problems = _validate(report, args.expect_target, args.expect_build)
     blockers = _validated_blockers(report)
+    comparison_result = None
+    if comparison is not None:
+        comparison_result = validate_comparison(comparison, expect_build=args.expect_build)
+        problems.extend(comparison_result["problems"])
+        blockers.extend(comparison_result["blockers"])
     findings = report.get("findings") or []
     print(
         f"Sentinel gate: run={report.get('run_id', '')} state={report.get('state', '')} "
         f"findings={len(findings)} verified={len(blockers)}"
     )
-    for finding in blockers:
+    if comparison_result is not None:
         print(
-            f"  BLOCK [{finding.get('severity', 'medium')}] {finding.get('title', '')} "
-            f"(finding={finding.get('id', '')})"
+            "  comparison: "
+            f"decision={comparison_result['decision']} "
+            f"cases={json.dumps(comparison_result['cases'], sort_keys=True)}"
         )
+    for finding in blockers:
+        if "case_id" in finding:
+            print(
+                f"  BLOCK [case] {finding.get('title', '')} "
+                f"(case={finding.get('case_id', '')})"
+            )
+        else:
+            print(
+                f"  BLOCK [{finding.get('severity', 'medium')}] {finding.get('title', '')} "
+                f"(finding={finding.get('id', '')})"
+            )
     for problem in problems:
         print(f"  NO-TRUSTWORTHY-DECISION: {problem}")
     if problems:

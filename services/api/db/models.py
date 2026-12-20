@@ -290,3 +290,101 @@ class BenchmarkRun(Base):
     config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     result: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _created()
+
+
+class Comparison(Base):
+    __tablename__ = "comparisons"
+    id: Mapped[UUID] = _pk()
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), nullable=False)
+    original_report_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("run_reports.id", ondelete="SET NULL")
+    )
+    parent_comparison_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("comparisons.id", ondelete="SET NULL")
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (Index("ix_comparisons_run", "run_id"),)
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    id: Mapped[UUID] = _pk()
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="viewer")
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        UniqueConstraint("project_id", "user_id"),
+        Index("ix_project_members_project", "project_id"),
+    )
+
+
+class RuleApproval(Base):
+    __tablename__ = "rule_approvals"
+    id: Mapped[UUID] = _pk()
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    rule_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    rule_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    rule: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    author_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    approver_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    created_at: Mapped[datetime] = _created()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_rule_approvals_project", "project_id"),)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[UUID] = _pk()
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(200))
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (Index("ix_audit_events_project", "project_id"),)
+
+
+class MonitoredCheck(Base):
+    __tablename__ = "monitored_checks"
+    id: Mapped[UUID] = _pk()
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    finding_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("findings.id", ondelete="SET NULL")
+    )
+    run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    owner: Mapped[str | None] = mapped_column(String(200))
+    rule: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    candidate_target_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("authorized_targets.id", ondelete="SET NULL")
+    )
+    reference_target_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("authorized_targets.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    first_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_pass_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_result: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (Index("ix_monitored_checks_project", "project_id"),)

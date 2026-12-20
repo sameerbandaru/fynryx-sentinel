@@ -67,6 +67,82 @@ export type Target = {
   status: "ACTIVE" | "EXPIRED" | "REVOKED" | "INACTIVE";
 };
 
+export type RuleCase = {
+  case_id: string;
+  quantity: string;
+  expected: string;
+  quantity_control: string;
+  result_target: string;
+  route: string;
+  promotion_condition: string;
+};
+
+export type ApprovedRule = {
+  id: string;
+  kind: string;
+  version?: string;
+  source?: string;
+  target_url?: string;
+  route?: string;
+  quantity_control?: string;
+  result_target?: string;
+  unit_fare?: string;
+  precision?: number;
+  promotion_condition?: string;
+  options?: string[];
+  max_cases?: number;
+  cases?: RuleCase[];
+  case_error?: string;
+};
+
+export type ComparisonAttempt = {
+  status: string;
+  measurement?: {
+    outcome?: string;
+    kind?: string;
+    target?: string;
+    expected?: string;
+    actual?: string | null;
+    reason?: string | null;
+  } | null;
+  error?: string | null;
+};
+
+export type ComparisonCase = {
+  case_id: string;
+  quantity?: string;
+  expected?: string;
+  test_sha256?: string;
+  evidence_ids?: string[];
+  attempts?: {
+    candidate?: ComparisonAttempt[];
+    reference?: ComparisonAttempt[];
+  };
+};
+
+export type ComparisonPayload = {
+  version: number;
+  rule: ApprovedRule;
+  candidate_build: { id: string; target_url: string };
+  reference_build: { id: string; target_url: string };
+  environment: Record<string, unknown>;
+  required_case_ids: string[];
+  cases: ComparisonCase[];
+  decision?: string;
+  parent_comparison_id?: string | null;
+};
+
+export type ComparisonRecord = {
+  id: string;
+  run_id: string;
+  original_report_id: string | null;
+  parent_comparison_id: string | null;
+  version: number;
+  decision: string;
+  payload: ComparisonPayload;
+  created_at: string;
+};
+
 export type SettingsResponse = {
   budgets: {
     run_limit_units: number;
@@ -220,6 +296,29 @@ export async function listTargets(): Promise<Target[]> {
 
 export async function getSettings(): Promise<SettingsResponse> {
   return request<SettingsResponse>("/settings");
+}
+
+export async function listApprovedRules(runId: string): Promise<ApprovedRule[]> {
+  return request<ApprovedRule[]>(`/runs/${runId}/approved-rules`);
+}
+
+export async function listComparisons(runId: string): Promise<ComparisonRecord[]> {
+  return request<ComparisonRecord[]>(`/runs/${runId}/comparisons`);
+}
+
+export async function startFixComparison(
+  findingId: string,
+  input: {
+    rule_id: string;
+    candidate_target_id: string;
+    reference_target_id: string;
+  }
+): Promise<ComparisonRecord> {
+  return request<ComparisonRecord>(`/findings/${findingId}/fix-comparisons`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
 }
 
 export async function listRuns(): Promise<RunSummary[]> {

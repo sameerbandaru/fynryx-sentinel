@@ -268,7 +268,6 @@ def verify_finding(db, lease, finding_id, engine, policy, store, seed=1):
     if finding.assertion:
         try:
             assertion = ObservableAssertion(**finding.assertion)
-            expectation = validate_expectation(assertion, policy)
         except Exception as exc:
             validation_error = f"invalid assertion: {exc}"
             expectation = ExpectationCheck("REJECTED", validation_error)
@@ -277,6 +276,10 @@ def verify_finding(db, lease, finding_id, engine, policy, store, seed=1):
 
     trace, trace_error = _load_trace(db, finding_id, store)
     trace_problem = trace_error or _validate_trace(trace)
+    if not validation_error and not trace_problem:
+        expectation = validate_expectation(assertion, policy, trace)
+    elif trace_problem and not validation_error:
+        expectation = ExpectationCheck("UNREVIEWED", trace_problem)
     if validation_error or trace_problem:
         error = validation_error or trace_problem
         record = {

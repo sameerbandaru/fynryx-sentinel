@@ -8,6 +8,7 @@ import {
   Evidence,
   type ArtifactView,
 } from "../../../../../components/evidence/states";
+import { FixCheck } from "../../../../../components/fix-check";
 import {
   ApiError,
   getArtifactUrl,
@@ -301,6 +302,8 @@ export default function FindingDetailPage() {
           )}
         </section>
       ))}
+
+      <FixCheck findingId={findingId} runId={id} />
 
       <p>
         <a href={`${apiBase}/runs/${id}/report.md`}>Export report (Markdown)</a>{" "}
