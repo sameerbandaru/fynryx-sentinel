@@ -32,6 +32,16 @@
 - `gh_publish.py ... --pr 1 --repo cli/cli --comment --check-run --dry-run`
   rendered the PASS comment and Check Run payload without writing to GitHub.
 
+## Anchor Browser provider (unit verification)
+
+- `python -m pytest services/agent/tests/test_anchor_engine.py -q` — **7 passed**.
+- Covered: REST session create/end request shape and header, nested/top-level
+  response shapes, 404 cleanup tolerance, config validation, isolated sessions
+  per context, idempotent close, cleanup when CDP connection fails, provider
+  selection, and no API-key leakage in errors.
+- Live Anchor session was not run (no Anchor API key available in this
+  environment); local Playwright/CDP remains the default provider.
+
 ## Limits
 
 - GitHub writes (comment, Check Run, commit status) are covered by mocked

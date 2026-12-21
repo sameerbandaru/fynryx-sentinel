@@ -33,6 +33,7 @@ A separate verifier then:
 | Dead-end finding | One unchanged **Playwright regression test** generated from the verified trace |
 | Demo-only output | JSON / Markdown / **SARIF 2.1.0** exports + CI release gate with exit codes `0` / `1` / `2` |
 | Tracker and PR dead ends | Validated blockers sync idempotently to self-hosted **Plane**; `gh`-based PR selection, PR comments, commit statuses and Check Run annotations |
+| Single-machine browser capacity | Optional **Anchor Browser** cloud provider creates one isolated session per context, with local Playwright/CDP as the deterministic default |
 | No safety model | SSRF/network policy, prompt-injection framing, redaction, fenced leases, budget accounting |
 
 ### The verification matrix

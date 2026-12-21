@@ -102,3 +102,17 @@ class PlaywrightEngine:
             if self._playwright is not None:
                 self._playwright = None
                 _release_playwright()
+
+
+def build_browser_engine():
+    """Select the configured browser provider without changing local defaults."""
+    provider = (os.environ.get("BROWSER_PROVIDER") or "local").strip().lower()
+    if provider in {"local", "playwright"}:
+        return PlaywrightEngine()
+    if provider == "anchor":
+        from browser.anchor_engine import AnchorBrowserEngine
+
+        return AnchorBrowserEngine()
+    raise ValueError(
+        f"unsupported BROWSER_PROVIDER {provider!r}; expected 'local' or 'anchor'"
+    )

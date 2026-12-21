@@ -12,7 +12,7 @@ import os
 import time
 
 import redis
-from browser.engine import PlaywrightEngine
+from browser.engine import build_browser_engine
 from db.session import SessionLocal
 from fynryx_contracts import ExecutionMode, RunPolicySnapshot
 from runtime.artifacts import persist_candidate_evidence
@@ -218,7 +218,7 @@ def main() -> None:
         os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
         decode_responses=True,
     )
-    engine = PlaywrightEngine()
+    engine = build_browser_engine()
     provider = build_provider()
     store = _open_store()
     _requeue_processing(client)

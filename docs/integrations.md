@@ -155,6 +155,40 @@ steps:
 The `if: always()` step publishes the failing result even when the gate exits
 `1` or `2`; the gate step remains the merge-blocking signal.
 
+## Anchor Browser (optional cloud browser provider)
+
+Sentinel's browser layer supports an optional Anchor Browser provider for
+isolated cloud Chromium sessions. Anchor is the **execution infrastructure**;
+Sentinel's policy gate, verifier, evidence, and release gate stay the same.
+
+Enable it explicitly (local Playwright/CDP remains the default):
+
+```bash
+BROWSER_PROVIDER=anchor
+ANCHORBROWSER_API_KEY=...
+# optional:
+ANCHOR_API_BASE_URL=https://api.anchorbrowser.io
+ANCHOR_SESSION_CONFIG_JSON={}
+```
+
+Behavior:
+
+- `open_context(policy)` creates one Anchor session via `POST /v1/sessions`,
+  connects Playwright over its `cdp_url`, and wraps the page in the same
+  `PlaywrightContext` used by local runs.
+- Each context is an isolated session; multiple contexts can run concurrently.
+- `close()` closes the CDP connection and calls `DELETE /v1/sessions/{id}` even
+  if connection setup fails. Anchor bills a session until it ends.
+- The API key and CDP URL are never logged or included in errors.
+- Free-plan sessions work with an empty `ANCHOR_SESSION_CONFIG_JSON`; proxy,
+  managed authentication, captcha solving, and stealth need higher Anchor
+  plans.
+
+Security note: Anchor is a third-party cloud browser. Do **not** send private
+Livraah previews, production customer data, or real credentials to it without
+explicit approval. Use dedicated test accounts and a non-production test
+environment; request Zero Data Retention if required.
+
 ## Not yet implemented
 
 - Real-time GitHub webhook receiver / GitHub App installation flow. `gh` covers
