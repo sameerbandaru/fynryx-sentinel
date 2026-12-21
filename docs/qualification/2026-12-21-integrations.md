@@ -39,8 +39,12 @@
   response shapes, 404 cleanup tolerance, config validation, isolated sessions
   per context, idempotent close, cleanup when CDP connection fails, provider
   selection, and no API-key leakage in errors.
-- Live Anchor session was not run (no Anchor API key available in this
-  environment); local Playwright/CDP remains the default provider.
+- Live Anchor verification with the local gitignored key: created a session
+  over `POST /v1/sessions`, connected `AnchorBrowserEngine` over CDP, navigated
+  to `https://example.com/`, observed title `Example Domain`, closed the
+  context, and ended the session with `DELETE /v1/sessions/{id}`. No key or CDP
+  URL was printed or committed. Local Playwright/CDP remains the default
+  provider unless `BROWSER_PROVIDER=anchor` is set.
 
 ## Limits
 
