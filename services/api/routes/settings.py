@@ -7,6 +7,7 @@ returned. Values are read from the process environment, matching the runtime.
 import os
 
 from fastapi import APIRouter
+from sentinel_runtime.integrations.plane import plane_config_status
 
 router = APIRouter()
 
@@ -47,4 +48,7 @@ def get_settings():
             "provider_configured": bool(os.environ.get("INFERENCE_API_KEY")),
         },
         "redaction_policy_version": "v1",
+        "integrations": {
+            "plane": plane_config_status(),
+        },
     }

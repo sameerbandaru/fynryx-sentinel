@@ -14,6 +14,7 @@ from routes.findings import router as findings_router
 from routes.fix_verification import router as fix_verification_router
 from routes.governance import router as governance_router
 from routes.health import router as health_router
+from routes.integrations import router as integrations_router
 from routes.monitored_checks import router as monitored_checks_router
 from routes.progress import router as progress_router
 from routes.reports import router as reports_router
@@ -32,6 +33,7 @@ app.include_router(artifacts_router)
 app.include_router(comparisons_router)
 app.include_router(fix_verification_router)
 app.include_router(governance_router)
+app.include_router(integrations_router)
 app.include_router(monitored_checks_router)
 app.include_router(targets_router)
 app.include_router(settings_router)

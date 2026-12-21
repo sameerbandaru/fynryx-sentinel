@@ -10,6 +10,7 @@ def test_all_required_tables_exist():
         "agent_executions", "journeys", "findings", "finding_evidence",
         "verification_attempts", "artifacts", "budget_reservations",
         "daily_spend", "adjudications", "benchmark_runs",
+        "integration_links",
     } <= names
 
 

@@ -124,6 +124,48 @@ def _validate(report: dict, expect_target: str | None, expect_build: str | None)
     return problems
 
 
+def evaluate_gate(
+    report: dict,
+    *,
+    comparison: dict | None = None,
+    expect_target: str | None = None,
+    expect_build: str | None = None,
+    require_comparison: bool = False,
+) -> dict:
+    """Evaluate a report and optional comparison into a release decision."""
+    if not isinstance(report, dict):
+        return {
+            "exit_code": 2,
+            "problems": ["invalid report: expected a JSON object"],
+            "blockers": [],
+            "comparison_result": None,
+            "comparison_required_missing": False,
+        }
+    if require_comparison and comparison is None:
+        return {
+            "exit_code": 2,
+            "problems": ["required versioned comparison is missing"],
+            "blockers": _validated_blockers(report),
+            "comparison_result": None,
+            "comparison_required_missing": True,
+        }
+    problems = _validate(report, expect_target, expect_build)
+    blockers = _validated_blockers(report)
+    comparison_result = None
+    if comparison is not None:
+        comparison_result = validate_comparison(comparison, expect_build=expect_build)
+        problems.extend(comparison_result["problems"])
+        blockers.extend(comparison_result["blockers"])
+    exit_code = 2 if problems else (1 if blockers else 0)
+    return {
+        "exit_code": exit_code,
+        "problems": problems,
+        "blockers": blockers,
+        "comparison_result": comparison_result,
+        "comparison_required_missing": False,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sentinel CI release gate")
     parser.add_argument("report", help="report JSON file or URL")
@@ -156,18 +198,21 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     elif isinstance(report.get("comparison"), dict):
         comparison = report["comparison"]
-    if args.require_comparison and comparison is None:
+    result = evaluate_gate(
+        report,
+        comparison=comparison,
+        expect_target=args.expect_target,
+        expect_build=args.expect_build,
+        require_comparison=args.require_comparison,
+    )
+    problems = result["problems"]
+    blockers = result["blockers"]
+    comparison_result = result["comparison_result"]
+    if result["comparison_required_missing"]:
         print(
             "  NO-TRUSTWORTHY-DECISION: required versioned comparison is missing"
         )
         return 2
-    problems = _validate(report, args.expect_target, args.expect_build)
-    blockers = _validated_blockers(report)
-    comparison_result = None
-    if comparison is not None:
-        comparison_result = validate_comparison(comparison, expect_build=args.expect_build)
-        problems.extend(comparison_result["problems"])
-        blockers.extend(comparison_result["blockers"])
     findings = report.get("findings") or []
     print(
         f"Sentinel gate: run={report.get('run_id', '')} state={report.get('state', '')} "
@@ -192,9 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     for problem in problems:
         print(f"  NO-TRUSTWORTHY-DECISION: {problem}")
-    if problems:
-        return 2
-    return 1 if blockers else 0
+    return result["exit_code"]
 
 
 if __name__ == "__main__":

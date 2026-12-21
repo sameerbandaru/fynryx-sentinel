@@ -32,6 +32,7 @@ A separate verifier then:
 | "Here's a bug report" | Expected vs actual, reproduction steps, both attempts, evidence completeness, release eligibility |
 | Dead-end finding | One unchanged **Playwright regression test** generated from the verified trace |
 | Demo-only output | JSON / Markdown / **SARIF 2.1.0** exports + CI release gate with exit codes `0` / `1` / `2` |
+| Tracker and PR dead ends | Validated blockers sync idempotently to self-hosted **Plane**; `gh`-based PR selection, PR comments, commit statuses and Check Run annotations |
 | No safety model | SSRF/network policy, prompt-injection framing, redaction, fenced leases, budget accounting |
 
 ### The verification matrix
@@ -152,6 +153,10 @@ From a verified finding, Sentinel produces:
    - `1` — validated, release-eligible defect,
    - `2` — no trustworthy decision (invalid input, partial/failed run, missing coverage,
      mismatched target/build, or inconsistent expectation evidence).
+6. **Workflow integrations** — validated blockers can be synced idempotently to a
+   self-hosted Plane project, and gate/PR results can be published to GitHub via the
+   authenticated `gh` CLI (PR comment, commit status, Check Run annotations). See
+   [Plane and GitHub integrations](docs/integrations.md).
 
 ## Verified broken vs fixed round trip (real demo-booking previews)
 
@@ -226,7 +231,8 @@ services/agent       Agent runtime, browser layer, verifier
 packages/contracts   Versioned JSON Schema and generated types
 packages/runtime     Shared messaging, leases, outbox, logging
 benchmarks           Benchmark harness, metrics, adjudication
-scripts              Seed, preflight, OpenAPI export, release gate, build comparison
+scripts              Seed, preflight, OpenAPI export, release gate, build comparison,
+                     Plane sync, GitHub PR/gate publishing via gh
 tests                Cross-service security, reliability, ops, deploy, e2e tests
 docs                 Design spec, plans, audits, qualification evidence, demo assets
 ```

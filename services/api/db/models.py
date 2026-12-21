@@ -361,6 +361,30 @@ class AuditEvent(Base):
     __table_args__ = (Index("ix_audit_events_project", "project_id"),)
 
 
+class IntegrationLink(Base):
+    __tablename__ = "integration_links"
+    id: Mapped[UUID] = _pk()
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    internal_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    internal_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    external_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[str | None] = mapped_column(Text)
+    metadata_json: Mapped[dict] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        UniqueConstraint("project_id", "provider", "internal_type", "internal_id"),
+        Index("ix_integration_links_project", "project_id", "provider"),
+        Index("ix_integration_links_external", "provider", "external_id"),
+    )
+
+
 class MonitoredCheck(Base):
     __tablename__ = "monitored_checks"
     id: Mapped[UUID] = _pk()
