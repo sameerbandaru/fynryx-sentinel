@@ -295,9 +295,12 @@ class PlaywrightContext:
             for strategy in strategies:
                 try:
                     if strategy["strategy"] == "css_fingerprint":
-                        found = self._page.locator(strategy["css"])
-                        if found.count() == 1:
-                            return found, strategy
+                        try:
+                            found = self._page.locator(strategy["css"])
+                            if found.count() == 1:
+                                return found, strategy
+                        except Exception:
+                            pass
                         continue
                     found = resolve_locator(self._page, strategy)
                     return found, strategy

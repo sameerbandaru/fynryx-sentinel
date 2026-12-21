@@ -112,6 +112,20 @@ def test_engine_blocks_non_allowlisted_host(engine, policy, test_server):
         ctx.close()
 
 
+def test_engine_missing_ref_with_special_chars_is_unresolved_locator(engine, policy, test_server):
+    from agent_helpers import action
+
+    ctx = engine.open_context(policy)
+    try:
+        assert ctx.act(action("navigate", url=test_server + "/")).ok
+        result = ctx.act(action("click", ref="Verify & sign in"))
+        assert result.ok is False
+        assert "could not be resolved" in result.error
+        assert "Unexpected token" not in result.error
+    finally:
+        ctx.close()
+
+
 def test_engine_screenshot_masks_passwords(engine, policy, test_server):
     from agent_helpers import action
 
